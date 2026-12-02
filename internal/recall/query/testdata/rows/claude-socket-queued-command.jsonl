@@ -1,0 +1,1 @@
+{"type":"attachment","uuid":"socket-queued-command","timestamp":"2026-11-14T08:00:00Z","attachment":{"type":"queued_command","prompt":"[REDACTED]","commandMode":"prompt","isMeta":true,"source_uuid":"synthetic-source","delivery_id":"synthetic-delivery","origin":{"kind":"peer","from":"unknown","msg_id":"synthetic-msg"}}}

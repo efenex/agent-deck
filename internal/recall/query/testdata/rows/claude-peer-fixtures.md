@@ -30,9 +30,9 @@ Writer provenance:
   unit test separately exercises both mid-turn suffixes from `Q4t`. Matching preserves the
   sender tag because the queue record already contains it.
 
-The parser accepts only complete supported envelopes; prefix-only, partial,
-unknown-footer, assistant/tool/hook, compaction and different-sender matches
-remain unproven. This is content proof, not authenticated sender identity.
+The text-presence matcher accepts only complete supported envelopes; prefix-only,
+partial, unknown-footer, assistant/tool/hook, compaction and different-sender
+matches are not evidence of text presence. Socket receipts do not use this matcher.
 
 ## Fork recall-origin row
 
@@ -52,11 +52,23 @@ which ignores the fork-only origin field, then requires complete envelope and
 full-message equality. No fork branch was merged, and no origin field or
 serialized-recall input adapter was added to the native transcript parser.
 
-## Transport gate
+## Exact socket receipts (R1b)
 
-An envelope row proves only a send whose delivering child reported
-`transport: socket` and that was not guarded (`--require-input-prompt` is
-always typed into the pane). `LandedWindow.PeerEnvelope` carries that choice;
-the failed-reopen presence check keeps envelopes on, where any copy blocks.
-`cmd/agent-deck/session_redeliver_transport_test.go` builds the evidence from
-`sendSuccessData`, the payload the queue child writes.
+The native prompt fixtures include a synthetic `origin.msg_id`. The busy fixture
+`claude-socket-queued-command.jsonl` has a raw `attachment.prompt` and puts the
+ID under `attachment.origin.msg_id`, not at the top level, in `delivery_id`, or
+in the prompt text. It omits unrelated display and session metadata. In a
+read-only check of two 2.1.331 recipient transcripts, all five peer `queued_command`
+attachments matched the corresponding native SendMessage sender result exactly.
+These were not agent-deck child captures. Static inspection of 2.1.334 confirmed
+that socket ingress preserves the wire ID in the peer origin for both the idle
+prompt and mid-turn attachment writers. Independently, the agent-deck socket
+writer returns the same ID it places on the wire, and its child JSON success
+payload exposes that ID at the top level.
+
+For an unguarded send with `transport: socket`, only that exact ID on a native
+peer prompt or consumed attachment proves delivery. Identical envelopes, raw
+text and absorbed queue operations cannot substitute for a missing ID. The
+older envelope fixtures/tests above still exercise text **presence** (a reason
+not to reopen), not socket attribution. The CLI tests build child evidence from
+`sendSuccessData` and assert the stored native UUID, including for the busy fixture.

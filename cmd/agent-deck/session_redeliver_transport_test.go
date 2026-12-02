@@ -58,6 +58,8 @@ func TestRedeliverPeerEnvelopeProvesOnlySocketSends(t *testing.T) {
 		{"unguarded without evidence", false, nil, "blocked_unknown"},
 		{"guarded claiming socket", true, socketChild, "blocked_unknown"},
 		{"socket send", false, socketChild, "landed"},
+		{"socket different id same text", false, &sendDeliveryResult{delivery: deliveryQueuedSocket, transport: "socket", socketMsgID: "SYNTHETIC-MSG"}, "blocked_unknown"},
+		{"socket missing child id", false, &sendDeliveryResult{delivery: deliveryQueuedSocket, transport: "socket"}, "blocked_unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRedeliverFixture(t, false)
