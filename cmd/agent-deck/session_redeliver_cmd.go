@@ -384,9 +384,7 @@ func landedRowClaimed(records []*sendqueue.Record, rec *sendqueue.Record, row st
 }
 
 // sentOverSocket reports whether the delivering child wrote the send to
-// Claude's socket. Only then can a peer envelope row be this send's: a
-// guarded send is always typed into the pane, and a record without its
-// child's evidence proves nothing either way.
+// Claude's socket. Guarded sends always go through the pane.
 func sentOverSocket(rec *sendqueue.Record) bool {
 	transport, _ := rec.DeliveryEvidence["transport"].(string)
 	return !rec.RequireInputPrompt && transport == "socket"
@@ -402,25 +400,30 @@ func boundedSendProof(dir string, rec *sendqueue.Record) (query.LandedCandidate,
 	if err != nil {
 		return none, "proof_records_unreadable"
 	}
-	// Only a later send of the same text can be confused with this one's row.
-	// A different-text send is no fence: the worker types it without waiting
-	// for this proof, so a mid-turn queued message is absorbed after it.
-	to := int64(-1)
-	want := normalizedSendText(rec.Message)
-	for _, other := range records {
-		if other.SendID == rec.SendID || other.SessionID != rec.SessionID || other.TranscriptPath != rec.TranscriptPath || other.TranscriptFrom < rec.TranscriptFrom ||
-			normalizedSendText(other.Message) != want {
-			continue
+	w := query.LandedWindow{From: rec.TranscriptFrom, To: -1, NotBefore: sent, NotAfter: sent.Add(redeliverProofWindow), TranscriptOffset: rec.TranscriptOffset}
+	if sentOverSocket(rec) {
+		w.SocketMsgID, _ = rec.DeliveryEvidence["msg_id"].(string)
+		if strings.TrimSpace(w.SocketMsgID) == "" {
+			return none, "no_landed_proof" // never fall back to text for a socket send
 		}
-		next, err := time.Parse(time.RFC3339Nano, other.SentAt)
-		if err == nil && !next.Before(sent) && (to < 0 || other.TranscriptFrom < to) {
-			to = other.TranscriptFrom
+	} else {
+		// Only text proof needs a fence: a later identical send can own the
+		// same text, but cannot own this socket child's receipt ID.
+		want := normalizedSendText(rec.Message)
+		for _, other := range records {
+			if other.SendID == rec.SendID || other.SessionID != rec.SessionID || other.TranscriptPath != rec.TranscriptPath || other.TranscriptFrom < rec.TranscriptFrom ||
+				normalizedSendText(other.Message) != want {
+				continue
+			}
+			next, err := time.Parse(time.RFC3339Nano, other.SentAt)
+			if err == nil && !next.Before(sent) && (w.To < 0 || other.TranscriptFrom < w.To) {
+				w.To = other.TranscriptFrom
+			}
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	scan := query.ScanLanded(ctx, rowsHarness(rec.Tool), rec.TranscriptPath, rec.Message,
-		query.LandedWindow{From: rec.TranscriptFrom, To: to, NotBefore: sent, NotAfter: sent.Add(redeliverProofWindow), PeerEnvelope: sentOverSocket(rec), TranscriptOffset: rec.TranscriptOffset})
+	scan := query.ScanLanded(ctx, rowsHarness(rec.Tool), rec.TranscriptPath, rec.Message, w)
 	if !scan.Complete {
 		return none, scan.Reason
 	}

@@ -19,14 +19,14 @@ const LandedScanBytes int64 = 4 << 20
 // matching TranscriptOffset extends coverage past MaxBytes: when [From, To)
 // exceeds the cap, the scan starts at the row straddling the offset instead.
 // To < 0 means the current EOF. MaxBytes <= 0 uses LandedScanBytes.
-// PeerEnvelope also accepts a Claude peer envelope around the text. Set it
-// for a send delivered over Claude's socket, or when any copy of the text
-// counts (a presence check); never as proof for a send typed into the pane.
+// PeerEnvelope accepts envelopes for conservative text presence checks.
+// SocketMsgID instead matches only native Claude peer receipts, never text.
 type LandedWindow struct {
 	From, To            int64
 	NotBefore, NotAfter time.Time
 	MaxBytes            int64
 	PeerEnvelope        bool
+	SocketMsgID         string
 	// TranscriptOffset proves byte coverage from the send even when the full
 	// file exceeds MaxBytes. It must match the current path and file identity.
 	TranscriptOffset *reader.TranscriptOffset
@@ -54,12 +54,15 @@ type LandedScan struct {
 // checks the entire bounded window before claiming a unique landed row.
 func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow) LandedScan {
 	unknown := func(reason string) LandedScan { return LandedScan{Reason: reason} }
-	if !SupportsDirectRows(harness) {
+	if !SupportsDirectRows(harness) || (w.SocketMsgID != "" && harness != "claude") {
 		return unknown("unsupported")
 	}
-	want := normalizeLanded(text)
-	if want == "" {
-		return unknown("empty_content")
+	var want string
+	if w.SocketMsgID == "" {
+		want = normalizeLanded(text)
+		if want == "" {
+			return unknown("empty_content")
+		}
 	}
 	// An offset taken in another file (a restarted native conversation)
 	// says nothing about this one, which keeps the legacy rules.
@@ -143,8 +146,15 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 			result.Complete, result.Reason = false, "source_malformed"
 			return nil
 		}
-		for _, fr := range p.line(line) {
-			if fr.Row != nil && fr.Frame == "row" && landedMatchPeer(fr.Row, want, w.PeerEnvelope) {
+		var frames []RowFrame
+		if w.SocketMsgID != "" {
+			frames = p.socketReceipt(line, w.SocketMsgID)
+		} else {
+			frames = p.line(line)
+		}
+		for _, fr := range frames {
+			matched := fr.Frame == "row" && fr.Row != nil && (w.SocketMsgID != "" || landedMatchPeer(fr.Row, want, w.PeerEnvelope))
+			if matched {
 				if _, err := time.Parse(time.RFC3339Nano, fr.Row.TS); err != nil {
 					result.Complete, result.Reason = false, "source_timestamp"
 				}
@@ -159,7 +169,7 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 				if fresh(fr.Row.TS) {
 					matches[fr.Row.ID] = LandedCandidate{ID: fr.Row.ID, TS: fr.Row.TS}
 				}
-			case fr.Frame != "row" || !landedMatchPeer(fr.Row, want, w.PeerEnvelope):
+			case !matched:
 			case fresh(fr.Row.TS):
 				if fr.Row.Queued != nil && *fr.Row.Queued {
 					pending[fr.Row.ID] = true
@@ -186,6 +196,42 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 	result.Pending = len(pending) > 0
 	result.Present = len(matches) > 0 || result.Pending
 	return result
+}
+
+// socketReceipt feeds only native peer inputs bearing the child's exact ID to
+// the parser. In particular, text-based queue operations cannot prove delivery
+// or hide a later queued_command receipt through timeline deduplication.
+func (p *rowParser) socketReceipt(line []byte, msgID string) []RowFrame {
+	rec := timelineObject(line)
+	if timelineString(rec["uuid"]) == "" {
+		return nil
+	}
+	var origin map[string]json.RawMessage
+	switch timelineString(rec["type"]) {
+	case "user":
+		if string(rec["isMeta"]) != "true" || string(rec["isCompactSummary"]) == "true" {
+			return nil
+		}
+		origin = timelineObject(rec["origin"])
+	case "attachment":
+		a := timelineObject(rec["attachment"])
+		if timelineString(a["type"]) != "queued_command" {
+			return nil
+		}
+		origin = timelineObject(a["origin"])
+	default:
+		return nil
+	}
+	if timelineString(origin["kind"]) != "peer" || timelineString(origin["msg_id"]) != msgID {
+		return nil
+	}
+	for _, fr := range p.claude(rec, line) {
+		// A native meta prompt or consumed attachment, never a tool result.
+		if fr.Frame == "row" && fr.Row.Kind == "system" {
+			return []RowFrame{fr}
+		}
+	}
+	return nil
 }
 
 // landedOffsetStart includes the row straddling EOF at send time. A row

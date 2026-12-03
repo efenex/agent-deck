@@ -28,7 +28,7 @@ func TestR1SocketUserFixtures(t *testing.T) {
 			if name != "socket-user" {
 				want = "[agent-deck from:synthetic-sender]\n" + want
 			}
-			if row.Kind != "user" {
+			if row.Kind != "system" {
 				t.Errorf("socket user classified %q", row.Kind)
 			}
 			at, _ := time.Parse(time.RFC3339, row.TS)
@@ -113,7 +113,7 @@ func TestR1PeerEnvelopeMidTurn(t *testing.T) {
 		" After completing your current task, decide whether/how to respond (reply via SendMessage to the `from=` address).",
 	} {
 		body := strings.Replace(source.Body, "sent a message:\n", "sent a message while you were working:\n", 1) + suffix
-		if kind := claudeUserTextKind(body, true); kind != "user" {
+		if kind := claudeUserTextKind(body, true); kind != "system" {
 			t.Errorf("peer envelope classified %q", kind)
 		}
 		row := Row{Kind: "user", RawType: "user", Body: body}

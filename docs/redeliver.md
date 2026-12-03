@@ -37,8 +37,11 @@ harness is allowed. Reopening keeps attempts, increments `redeliveries`, renews
 the 30-minute queue deadline and forces the guarded tmux child. It may run ahead
 of newer sends because its original ULID retains its sort position.
 
-Proof scans are bounded to 4 MiB and three seconds, the offset of the next send
-of the same text when known, and ten minutes after `sent_at`. Already claimed rows and several
+Proof scans are bounded to 4 MiB, three seconds, and ten minutes after `sent_at`.
+Pane sends match text and stop at the offset of the next same-text send when known.
+Claude socket sends instead require the child's exact `msg_id` in a native peer
+prompt or `queued_command` receipt. A missing ID or identical text alone never
+proves a socket send. Already claimed rows and several
 matching rows report `blocked_unknown/content_present`. Incomplete or unreadable
 coverage also blocks. Check again with a new key for a later landing. Legacy
 landed records sharing a row remain suppressive with `shared_landed_row`.
@@ -65,8 +68,8 @@ is, from its start, looking back at most 64 KiB. Failure to find that start, a c
 (replacement, truncation, regrowth, a reused inode), or a window over the cap
 returns `scan_limit`. Records without the new field retain the legacy behavior,
 including `scan_limit` for oversized presence scans.
-Coverage never depends on timestamp ordering. Timestamp filters, the next
-same-text send's upper byte boundary, ambiguity and existing row claims still
+Coverage never depends on timestamp ordering. Timestamp filters, the upper byte
+boundary for text proof, ambiguity and existing row claims still
 apply; an offset does not authorize a unique claim when two matching rows exist.
 On an oversized file, offset presence coverage starts at the earlier of the
 latest attempt's send time and the last 4 MiB, so a row of an earlier attempt

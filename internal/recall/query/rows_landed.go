@@ -101,9 +101,8 @@ func landedMatchPeer(r *Row, want string, peer bool) bool {
 			return landedPeerMatch(unwrapped, want)
 		}
 	case "system":
-		// The recall-origin fork serializes meta peer user rows as system
-		// rows. Keep that compatibility narrow: native user text only, with
-		// its normal title (not a compaction summary), and a full envelope.
+		// Native meta user prompts are system rows. For text presence,
+		// require a normal prompt title and a complete envelope.
 		if peer && r.RawType == "user" && r.Title == systemTitle(r.Body) {
 			return landedPeerMatch(r.Body, want)
 		}
