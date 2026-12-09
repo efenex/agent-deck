@@ -140,6 +140,10 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 	// or replaced by a native user row later in this same scan.
 	matches := make(map[string]LandedCandidate)
 	pending := make(map[string]bool)
+	// Text proof only: queue-operation rows by ID, and the times of ID-bearing
+	// peer receipts carrying the same text (see socketTwins).
+	var queueRows map[string]time.Time // latest timestamp per queue-operation row
+	var receipts []time.Time
 	p := newRowParser(harness, rowParserState{})
 	end, err := scanLines(ctx, f, start, to, func(line []byte, _ int64) error {
 		if !json.Valid(line) {
@@ -150,6 +154,9 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 		if w.SocketMsgID != "" {
 			frames = p.socketReceipt(line, w.SocketMsgID)
 		} else {
+			if at, ok := idPeerReceipt(line, want); ok {
+				receipts = append(receipts, at)
+			}
 			frames = p.line(line)
 		}
 		for _, fr := range frames {
@@ -163,14 +170,26 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 			case fr.Frame == "remove":
 				delete(matches, fr.ID)
 				delete(pending, fr.ID)
+				delete(queueRows, fr.ID)
 			case fr.Row == nil:
 			case fr.Frame == "update" && pending[fr.Row.ID] && fr.Row.Queued != nil && !*fr.Row.Queued:
 				delete(pending, fr.Row.ID)
 				if fresh(fr.Row.TS) {
 					matches[fr.Row.ID] = LandedCandidate{ID: fr.Row.ID, TS: fr.Row.TS}
+					// The absorbing remove, not the enqueue, is when the row lands.
+					if queueRows == nil {
+						queueRows = make(map[string]time.Time)
+					}
+					queueRows[fr.Row.ID], _ = time.Parse(time.RFC3339Nano, fr.Row.TS)
 				}
 			case !matched:
 			case fresh(fr.Row.TS):
+				if fr.Row.RawType == "queue-operation" {
+					if queueRows == nil {
+						queueRows = make(map[string]time.Time)
+					}
+					queueRows[fr.Row.ID], _ = time.Parse(time.RFC3339Nano, fr.Row.TS)
+				}
 				if fr.Row.Queued != nil && *fr.Row.Queued {
 					pending[fr.Row.ID] = true
 				} else {
@@ -190,11 +209,21 @@ func ScanLanded(ctx context.Context, harness, path, text string, w LandedWindow)
 	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		result.Complete, result.Reason = false, "scan_timeout"
 	}
+	// A queue row that is the twin of an ID-bearing peer receipt belongs to
+	// the socket send that carried that ID. It stays evidence of presence
+	// (a resend would duplicate it) but proves no text send.
+	twinned := false
+	for id := range matches {
+		if at, ok := queueRows[id]; ok && socketTwin(at, receipts) {
+			delete(matches, id)
+			twinned = true
+		}
+	}
 	for _, candidate := range matches {
 		result.Candidates = append(result.Candidates, candidate)
 	}
 	result.Pending = len(pending) > 0
-	result.Present = len(matches) > 0 || result.Pending
+	result.Present = len(matches) > 0 || result.Pending || twinned
 	return result
 }
 
@@ -232,6 +261,59 @@ func (p *rowParser) socketReceipt(line []byte, msgID string) []RowFrame {
 		}
 	}
 	return nil
+}
+
+// Claude stamps a socket send's queued_command receipt with the ENQUEUE time
+// but writes it when the turn absorbs the message, right after the absorbing
+// remove row, which carries the (later) absorb time. Measured on real busy
+// socket transcripts: remove 8-84s after the receipt's timestamp, the receipt
+// 1-7 lines after the remove. So a queue row is the receipt's twin when it
+// lands at most socketTwinWindow after the receipt's timestamp (the redelivery
+// proof window: nothing later is ever proof), give or take clock rounding.
+// Being near a same-text receipt is ambiguity, and ambiguity fails closed.
+const (
+	socketTwinSkew   = 5 * time.Second
+	socketTwinWindow = 10 * time.Minute
+)
+
+func socketTwin(at time.Time, receipts []time.Time) bool {
+	if at.IsZero() {
+		return len(receipts) > 0 // unreadable time: fail closed
+	}
+	for _, r := range receipts {
+		if r.IsZero() || (!at.Before(r.Add(-socketTwinSkew)) && !at.After(r.Add(socketTwinWindow))) {
+			return true
+		}
+	}
+	return false
+}
+
+// idPeerReceipt reports a queued_command attachment from a peer whose origin
+// carries a msg_id and whose prompt is the wanted text. Only a socket send
+// produces one (the ID is the sender's wire msg_id, kept by Claude for UUIDs).
+// The parser drops that attachment when the same text was absorbed from the
+// queue, so the queue row is the only row left and must not be taken for a
+// text send. The time is zero when the row's timestamp cannot be read.
+func idPeerReceipt(line []byte, want string) (time.Time, bool) {
+	rec := timelineObject(line)
+	if timelineString(rec["type"]) != "attachment" {
+		return time.Time{}, false
+	}
+	a := timelineObject(rec["attachment"])
+	if timelineString(a["type"]) != "queued_command" {
+		return time.Time{}, false
+	}
+	origin := timelineObject(a["origin"])
+	if timelineString(origin["kind"]) != "peer" || timelineString(origin["msg_id"]) == "" {
+		return time.Time{}, false
+	}
+	prompt := timelineString(a["prompt"])
+	text, _ := UnwrapPastedContent(prompt)
+	if normalizeLanded(text) != want && !landedPeerMatch(prompt, want) {
+		return time.Time{}, false
+	}
+	at, _ := time.Parse(time.RFC3339Nano, timelineString(rec["timestamp"]))
+	return at, true
 }
 
 // landedOffsetStart includes the row straddling EOF at send time. A row
