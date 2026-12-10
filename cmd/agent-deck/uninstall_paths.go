@@ -61,6 +61,7 @@ func collectUninstallDataLocations() []uninstallFoundItem {
 		}
 		seen[cleanPath] = struct{}{}
 
+		guardUninstallPath(cleanPath)
 		info, err := os.Lstat(cleanPath)
 		if err != nil {
 			continue
@@ -165,6 +166,7 @@ func backupUninstallDataLocations(items []uninstallFoundItem, homeDir string) (s
 	// Archive each path by its full path. -C / keeps absolute-ish layout
 	// (tar strips the leading slash) so config/data/cache/legacy all coexist
 	// in one archive without collisions, even across different roots.
+	guardUninstallPath(backupFile)
 	args := []string{"-czf", backupFile, "-C", "/"}
 	for _, p := range paths {
 		rel := strings.TrimPrefix(p, "/")
@@ -182,6 +184,7 @@ func backupUninstallDataLocations(items []uninstallFoundItem, homeDir string) (s
 }
 
 func removeUninstallLocation(path string) error {
+	guardUninstallPath(path)
 	info, err := os.Lstat(path)
 	if err != nil {
 		if os.IsNotExist(err) {

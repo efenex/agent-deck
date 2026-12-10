@@ -53,6 +53,7 @@ func TestCLITelemetryOutcomeHelper(t *testing.T) {
 	}
 	telemetry.EnableForTest(t)
 	telemetry.SetTerminalForTest(t, true)
+	fakeUninstall(t, os.Getenv("HOME"))
 	os.Args = append([]string{"agent-deck"}, args...)
 	main()
 	os.Exit(0)

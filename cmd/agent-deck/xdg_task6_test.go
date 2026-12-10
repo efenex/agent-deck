@@ -310,6 +310,7 @@ func TestXDGTask6HelperProcess(t *testing.T) {
 		// handleUninstall must abort with os.Exit(1) before touching any
 		// path when the home directory cannot be resolved. Caller clears
 		// HOME so os.UserHomeDir() fails on Linux.
+		uninstallSys = &fakeUninstallHost{}
 		handleUninstall([]string{"-y", "--keep-tmux-config"})
 	default:
 		os.Exit(2)
@@ -363,6 +364,7 @@ func TestXDGTask6_UninstallAbortsWhenHomeUnresolvable(t *testing.T) {
 
 func TestXDGTask6_UninstallDryRunListsExistingXDGAndLegacyLocations(t *testing.T) {
 	home, xdgConfigHome, xdgDataHome, xdgCacheHome := setupTask6XDGEnv(t)
+	fakeUninstall(t, home)
 	for _, dir := range []string{
 		filepath.Join(xdgConfigHome, "agent-deck"),
 		filepath.Join(xdgDataHome, "agent-deck"),
@@ -396,6 +398,7 @@ func TestXDGTask6_UninstallDryRunListsExistingXDGAndLegacyLocations(t *testing.T
 
 func TestXDGTask6_UninstallKeepDataPreservesAllLocations(t *testing.T) {
 	home, xdgConfigHome, xdgDataHome, xdgCacheHome := setupTask6XDGEnv(t)
+	fakeUninstall(t, home)
 	locations := []string{
 		filepath.Join(xdgConfigHome, "agent-deck"),
 		filepath.Join(xdgDataHome, "agent-deck"),
@@ -421,6 +424,7 @@ func TestXDGTask6_UninstallKeepDataPreservesAllLocations(t *testing.T) {
 
 func TestXDGTask6_UninstallRemovesXDGAndLegacyLocations(t *testing.T) {
 	home, xdgConfigHome, xdgDataHome, xdgCacheHome := setupTask6XDGEnv(t)
+	fakeUninstall(t, home)
 	locations := []string{
 		filepath.Join(xdgConfigHome, "agent-deck"),
 		filepath.Join(xdgDataHome, "agent-deck"),
@@ -446,6 +450,7 @@ func TestXDGTask6_UninstallRemovesXDGAndLegacyLocations(t *testing.T) {
 
 func TestXDGTask6_UninstallRemovesXDGCacheSymlinkWithoutFollowingEscape(t *testing.T) {
 	home, _, _, xdgCacheHome := setupTask6XDGEnv(t)
+	fakeUninstall(t, home)
 
 	if err := os.MkdirAll(filepath.Join(home, ".agent-deck"), 0o700); err != nil {
 		t.Fatalf("mkdir legacy dir: %v", err)

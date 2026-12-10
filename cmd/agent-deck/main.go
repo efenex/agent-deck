@@ -5101,24 +5101,17 @@ func handleUninstall(args []string) {
 	var foundItems []uninstallFoundItem
 
 	// Check for Homebrew installation
-	homebrewInstalled := false
-	if _, err := exec.LookPath("brew"); err == nil {
-		cmd := exec.Command("brew", "list", "agent-deck")
-		if cmd.Run() == nil {
-			homebrewInstalled = true
-			foundItems = append(foundItems, uninstallFoundItem{"homebrew", "", "Homebrew package: agent-deck"})
-			fmt.Println("Found: Homebrew installation")
-		}
+	homebrewInstalled := uninstallSys.brewInstalled()
+	if homebrewInstalled {
+		foundItems = append(foundItems, uninstallFoundItem{"homebrew", "", "Homebrew package: agent-deck"})
+		fmt.Println("Found: Homebrew installation")
 	}
 
 	// Check common binary locations
-	binaryLocations := []string{
-		filepath.Join(homeDir, ".local", "bin", "agent-deck"),
-		"/usr/local/bin/agent-deck",
-		filepath.Join(homeDir, "bin", "agent-deck"),
-	}
+	binaryLocations := uninstallSys.binaryCandidates(homeDir)
 
 	for _, loc := range binaryLocations {
+		guardUninstallPath(loc)
 		info, err := os.Lstat(loc)
 		if err != nil {
 			continue
@@ -5142,6 +5135,7 @@ func handleUninstall(args []string) {
 
 	// Check for tmux config
 	tmuxConf := filepath.Join(homeDir, ".tmux.conf")
+	guardUninstallPath(tmuxConf)
 	if data, err := os.ReadFile(tmuxConf); err == nil {
 		if strings.Contains(string(data), "# agent-deck configuration") {
 			foundItems = append(foundItems, uninstallFoundItem{"tmux", tmuxConf, "tmux configuration block"})
@@ -5258,10 +5252,7 @@ func handleUninstall(args []string) {
 	// 1. Homebrew
 	if homebrewInstalled {
 		fmt.Println("Removing Homebrew package...")
-		cmd := exec.Command("brew", "uninstall", "agent-deck")
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		if err := uninstallSys.brewUninstall(); err != nil {
 			fmt.Printf("Warning: failed to uninstall via Homebrew: %v\n", err)
 		} else {
 			fmt.Println("✓ Homebrew package removed")
@@ -5280,31 +5271,21 @@ func handleUninstall(args []string) {
 		realPath, _ := filepath.EvalSymlinks(item.path)
 
 		// Check if we need sudo
-		dir := filepath.Dir(item.path)
-		testFile := filepath.Join(dir, ".agent-deck-write-test")
-		if f, err := os.Create(testFile); err != nil {
+		if !uninstallSys.dirWritable(filepath.Dir(item.path)) {
 			// Need elevated permissions
 			fmt.Printf("Requires sudo to remove %s\n", item.path)
-			// #nosec G204 -- item.path comes from the local uninstall scan
-			// (binary install paths), not external input. Fixed "sudo rm -f"
-			// args are hardcoded.
-			cmd := exec.Command("sudo", "rm", "-f", item.path)
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			if err := cmd.Run(); err != nil {
+			if err := uninstallSys.sudoRemove(item.path); err != nil {
 				fmt.Printf("Warning: failed to remove %s: %v\n", item.path, err)
 			} else {
 				fmt.Printf("✓ Binary removed: %s\n", item.path)
 			}
 		} else {
-			f.Close()
-			os.Remove(testFile)
-
 			// Skip if this is our own binary (delete last)
 			if realPath == currentBinary {
 				continue
 			}
 
+			guardUninstallPath(item.path)
 			if err := os.Remove(item.path); err != nil {
 				fmt.Printf("Warning: failed to remove %s: %v\n", item.path, err)
 			} else {
