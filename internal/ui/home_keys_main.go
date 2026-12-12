@@ -14,19 +14,13 @@ import (
 	"github.com/asheshgoplani/agent-deck/internal/session"
 )
 
-// Only list navigation and exit pass through to the main switch. Creation
-// uses the owning session's context without moving the cursor. A missing
-// parent must never send a create to localhost.
+// Intercept only actions on the selected row. Navigation, global shortcuts
+// and unbound keys keep their normal behavior in handleMainKey.
 func (h *Home) handleRemoteWindowKey(key string) (handled bool, cmd tea.Cmd) {
-	if listNavigationKeys[key] {
-		return false, nil
-	}
 	switch key {
-	case "q", "esc", "G", "alt+/", " ", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-		"0", "!", "@", "#", FilterKeyActive, FilterKeyArchived, FilterKeyError, "*",
-		"shift+1", "shift+2", "shift+3", "shift+5", "shift+6", "shift+7":
-		return false, nil
 	case "n", "N", "g":
+		// Create in the parent's context. A missing parent must never
+		// fall through to local creation.
 		w := h.flatItems[h.cursor]
 		if i := h.remoteFlatItemIndex(w.RemoteName, w.WindowSessionID); i >= 0 {
 			parent := h.flatItems[i]
@@ -40,6 +34,19 @@ func (h *Home) handleRemoteWindowKey(key string) (handled bool, cmd tea.Cmd) {
 				return true, nil
 			}
 		}
+	case "enter", "alt+enter", "shift+enter",
+		"shift+up", "ctrl+up", "+", "K", "shift+down", "ctrl+down", "-", "J",
+		"shift+left", "shift+right", ",", "p", "P", "shift+p", "m", "L",
+		"f", "F", "shift+f", defaultHotkeyBindings[hotkeySkillsManager],
+		"M", "shift+m", "b", "W", "shift+w", "r", defaultHotkeyBindings[hotkeySessionRef],
+		"E", "d", "D", "A", "shift+u", "X", "I", "u",
+		defaultHotkeyBindings[hotkeyQuickApprove], defaultHotkeyBindings[hotkeyPromptSession],
+		defaultHotkeyBindings[hotkeyQueueMessage], "y", "R", "T", "c",
+		defaultHotkeyBindings[hotkeyContextInspector], defaultHotkeyBindings[hotkeyCopyInfo],
+		defaultHotkeyBindings[hotkeyCopyPane], "Y", "shift+y", "x", "e", "ctrl+g":
+		// Refuse these row actions and orphaned creation requests alike.
+	default:
+		return false, nil
 	}
 	h.setError(fmt.Errorf("remote windows are display only, select the parent session"))
 	return true, nil

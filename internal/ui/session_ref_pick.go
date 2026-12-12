@@ -57,8 +57,7 @@ type sessionRefResultMsg struct {
 	err      error
 }
 
-// listNavigationKeys keep their normal meaning while picking a reference
-// or browsing a read-only remote window: movement, folding, search and quit.
+// listNavigationKeys keep their normal meaning while picking a reference.
 var listNavigationKeys = map[string]bool{
 	"up": true, "k": true, "ctrl+p": true,
 	"down": true, "j": true, "ctrl+n": true,

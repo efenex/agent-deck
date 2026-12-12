@@ -45,9 +45,10 @@ func TestRemoteWindowRefusesLocalActions(t *testing.T) {
 	keys := []tea.KeyMsg{
 		keyMsg("enter"), {Type: tea.KeyEnter, Alt: true}, keyMsg(string(shiftEnterMarker)),
 		{Type: tea.KeyShiftUp}, {Type: tea.KeyShiftDown}, {Type: tea.KeyCtrlUp}, {Type: tea.KeyCtrlDown},
-		{Type: tea.KeyShiftLeft}, {Type: tea.KeyShiftRight}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlZ},
+		{Type: tea.KeyShiftLeft}, {Type: tea.KeyShiftRight}, {Type: tea.KeyCtrlG},
+		{Type: tea.KeyRunes, Runes: []rune{'l'}, Alt: true},
 	}
-	for _, k := range strings.Fields("d r K J + - M D A f F X , p P m L y T c x e R s a o Q B V C E i I u W b Y z") {
+	for _, k := range strings.Fields("d r K J + - M D A f F X , p P m L y T c x e R s a o Q B V C E I u U W b Y shift+p shift+f shift+m shift+w shift+u shift+y") {
 		keys = append(keys, keyMsg(k))
 	}
 	for _, key := range keys {
@@ -63,12 +64,71 @@ func TestRemoteWindowNavigation(t *testing.T) {
 	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
 	h := newTestHomeWithItems(120, 30, rows)
 	defer h.cancel()
-	for _, key := range []tea.KeyMsg{keyMsg("left"), keyMsg("h"), {Type: tea.KeyUp}} {
+	for _, key := range []tea.KeyMsg{keyMsg("left"), keyMsg("h"), keyMsg("H"), {Type: tea.KeyUp}} {
 		h.cursor = len(rows) - 1
 		h.handleMainKey(key)
 		if h.cursor != len(rows)-2 || h.err != nil {
 			t.Fatalf("%s should reach the parent, cursor=%d err=%v", key.String(), h.cursor, h.err)
 		}
+	}
+}
+
+func TestRemoteWindowGlobalKeys(t *testing.T) {
+	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
+	for _, tc := range []struct {
+		key string
+		ok  func(*Home) bool
+	}{
+		{"?", func(h *Home) bool { return h.helpOverlay.IsVisible() }},
+		{"S", func(h *Home) bool { return h.settingsPanel.IsVisible() }},
+		{"w", func(h *Home) bool { return h.watcherPanel.IsVisible() }},
+		{"z", func(h *Home) bool { return h.zoxidePicker.IsVisible() }},
+		{"v", func(h *Home) bool { return h.previewMode == PreviewModeOutput }},
+		{"alt+v", func(h *Home) bool { return h.sidebarMode == sidebarFlat }},
+		{"t", func(h *Home) bool { return h.groupViewMode == session.GroupViewActiveTop }},
+		{"O", func(h *Home) bool { return h.getPreviewOrientation() == PreviewOrientationBelow }},
+		{"<", func(h *Home) bool { return h.getPreviewPct() < session.DefaultPreviewPct }},
+		{">", func(h *Home) bool { return h.getPreviewPct() > session.DefaultPreviewPct }},
+		{"alt+d", func(h *Home) bool { return h.deadLetterPanel.IsVisible() }},
+		{"alt+t", func(h *Home) bool { return h.triggersPanel.IsVisible() }},
+		{"alt+a", func(h *Home) bool { return h.agentsLoaded }},
+		{"alt+n", func(h *Home) bool { return h.whatsNewDialog.IsVisible() }},
+		{"Z", func(h *Home) bool { return h.reportDialog.IsVisible() }},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			setXDGTestHome(t) // Layout keys persist preferences.
+			h := newTestHomeWithItems(120, 30, rows)
+			defer h.cancel()
+			h.embeddedLayout = true
+			h.cursor = len(rows) - 1
+			h.handleMainKey(keyMsg(tc.key))
+			if h.err != nil || !tc.ok(h) {
+				t.Fatalf("%s did not reach its global action, err=%v", tc.key, h.err)
+			}
+		})
+	}
+}
+
+func TestRemoteWindowGlobalCommands(t *testing.T) {
+	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
+	h := newTestHomeWithItems(120, 30, rows)
+	defer h.cancel()
+	h.cursor = len(rows) - 1
+	// These have their own prerequisites or confirmations, independent of the row.
+	for _, key := range []string{"i", "ctrl+x", "ctrl+z", "$", "shift+4"} {
+		if handled, _ := h.handleRemoteWindowKey(key); handled {
+			t.Errorf("%s should reach the main switch", key)
+		}
+	}
+}
+
+func TestRemoteWindowUnboundKey(t *testing.T) {
+	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
+	h := newTestHomeWithItems(120, 30, rows)
+	defer h.cancel()
+	h.cursor = len(rows) - 1
+	if _, cmd := h.handleMainKey(keyMsg("Ω")); cmd != nil || h.err != nil || h.cursor != len(rows)-1 {
+		t.Fatalf("unbound key should be silent, cursor=%d err=%v", h.cursor, h.err)
 	}
 }
 
