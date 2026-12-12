@@ -211,6 +211,13 @@
           "items": {
             "$ref": "#/$defs/tmux.Viewer"
           }
+        },
+        "windows": {
+          "description": "live; tmux windows in index order, primary first",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tmux.WindowInfo"
+          }
         }
       },
       "required": [
@@ -311,6 +318,30 @@
         "name",
         "tty",
         "width"
+      ],
+      "additionalProperties": false
+    },
+    "tmux.WindowInfo": {
+      "type": "object",
+      "properties": {
+        "activity": {
+          "type": "integer"
+        },
+        "current_command": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "activity",
+        "current_command",
+        "index",
+        "name"
       ],
       "additionalProperties": false
     }

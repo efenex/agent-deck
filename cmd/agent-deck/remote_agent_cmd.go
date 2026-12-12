@@ -794,17 +794,21 @@ func watchRemoteState(ctx context.Context, cfg remoteAgentConfig, write func(rem
 		if s := remoteAgentStamp(cfg.WatchPath); s != last {
 			last, pending = s, true
 		}
-		if !pending || time.Since(lastProbeEnd) < cfg.ProbeQuiet {
+		// Opening, renaming or closing a tmux window need not write the
+		// state DB. Refresh live metadata at the existing activity cadence
+		// even when the registry is quiet.
+		liveDue := time.Since(lastFullProbeEnd) >= cfg.ActivityEvery
+		if (!pending && !liveDue) || time.Since(lastProbeEnd) < cfg.ProbeQuiet {
 			continue
 		}
 		before := last
-		if cfg.Fingerprint != nil {
+		if pending && cfg.Fingerprint != nil {
 			// A stamp move that left the listed rows as they were is probed
 			// at the activity interval, not the quiet one. pending stays set,
 			// so the probe still comes once that interval is up; the
 			// fingerprint is checked again at most every ProbeQuiet.
 			fp, err := cfg.Fingerprint()
-			if err == nil && fp == lastFP && lastFP != "" && time.Since(lastFullProbeEnd) < cfg.ActivityEvery {
+			if err == nil && fp == lastFP && lastFP != "" && !liveDue {
 				lastProbeEnd = time.Now()
 				continue
 			}

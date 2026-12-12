@@ -39,11 +39,12 @@ func (s *Session) PrimaryPaneTitle() (string, error) {
 
 // WindowInfo holds basic info about a tmux window within a session.
 type WindowInfo struct {
-	Index    int
-	ID       string // Stable tmux window id (e.g. "@12"); unlike Index it never changes or gets reused
-	Name     string
-	Activity int64
-	Tool     string // Detected tool (claude, gemini, etc.) or empty
+	Index          int    `json:"index"`
+	ID             string `json:"-"` // Stable local tmux window id (e.g. "@12")
+	Name           string `json:"name"`
+	CurrentCommand string `json:"current_command"` // Active pane's command, without arguments
+	Activity       int64  `json:"activity"`        // Unix seconds
+	Tool           string `json:"-"`               // Locally detected tool (claude, gemini, etc.) or empty
 }
 
 // Pane info cache - one list-panes call per tick instead of per-session queries.

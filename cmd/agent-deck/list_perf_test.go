@@ -11,10 +11,59 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asheshgoplani/agent-deck/internal/session"
 	"github.com/asheshgoplani/agent-deck/internal/statedb"
 	"github.com/asheshgoplani/agent-deck/internal/testutil"
+	"github.com/asheshgoplani/agent-deck/internal/tmux"
 	"github.com/asheshgoplani/agent-deck/tests/eval/harness"
 )
+
+// Exercise the remote-agent builder directly, even when the CLI routes
+// list --json through core. Each tmux server contributes one snapshot.
+func TestRemoteWindowListJSON(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("WINDOW_CALLS", filepath.Join(dir, "calls"))
+	const shim = `#!/bin/sh
+case "$*" in
+  *list-windows*)
+    printf '%s\n' "$*" >> "$WINDOW_CALLS"
+    printf 'shared|12|1|@3|go|other\nsecond|13|0|@4|sh|second\n';;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(shim), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tmux.SeedWindowCacheForTest(t, map[string][]tmux.WindowInfo{
+		"shared": {{Index: 0, Name: "primary", CurrentCommand: "bash", Activity: 11}},
+	})
+	var instances []*session.Instance
+	for _, spec := range []struct{ name, socket string }{
+		{"shared", tmux.DefaultSocketName()}, {"shared", "other"}, {"second", "other"},
+	} {
+		inst := session.NewInstance(spec.name, dir)
+		ts := inst.GetTmuxSession()
+		ts.Name, ts.SocketName = spec.name, spec.socket
+		instances = append(instances, inst)
+	}
+	data, err := buildListJSON("_test", instances)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []session.RemoteSessionInfo
+	if err := json.Unmarshal(data, &rows); err != nil || len(rows) != len(instances) {
+		t.Fatalf("invalid listing: %v (%d rows)", err, len(rows))
+	}
+	for i, want := range []string{"primary", "other", "second"} {
+		if wins := rows[i].Windows; len(wins) != 1 || wins[0].Name != want || wins[0].CurrentCommand == "" || wins[0].Activity != int64(11+i) {
+			t.Fatalf("session %d: unexpected windows %+v", i, wins)
+		}
+	}
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil || strings.Count(string(calls), "list-windows -a") != 1 || !strings.Contains(string(calls), "-L other") {
+		t.Fatalf("expected one additional snapshot for the other socket, got %q (%v)", calls, err)
+	}
+}
 
 // No hooks or bound IDs: exercise the stale Codex fallback with a counting
 // tmux fake. It is the only tmux on PATH and never opens a real server.
@@ -159,7 +208,7 @@ func listPerfFixture(t *testing.T) (*harness.Sandbox, []string, string) {
 			CreatedAt: time.Now().Add(-time.Hour), ToolData: json.RawMessage(`{}`),
 		}
 		fmt.Fprintln(&names, name)
-		fmt.Fprintf(&windows, "%s|1|0|codex\n", name)
+		fmt.Fprintf(&windows, "%s|1|0|@1|codex|codex\n", name)
 		fmt.Fprintf(&panes, "%s|codex|0|0|0|⠋ Working\n", name)
 	}
 	if err := db.SaveInstances(rows); err != nil {

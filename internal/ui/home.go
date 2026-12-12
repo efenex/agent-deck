@@ -5669,6 +5669,9 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+enter":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		// Open the focused session in a new native terminal tab (or
 		// window, per [ui] iterm_open_as), leaving agent-deck running
 		// here. Issue #1069 feature 2 + #1100 remote-session support,
@@ -5713,12 +5716,15 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "alt+enter":
-		if !h.embeddedLayout {
+		if h.refuseRemoteWindowAction() || !h.embeddedLayout {
 			return h, nil
 		}
 		return h, h.attachSelectedLegacy()
 
 	case "enter":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
 			if item.Type == session.ItemTypeRemoteSession && item.RemoteSession != nil {
@@ -5825,6 +5831,9 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+up", "ctrl+up", "+", "K":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		// Move item up
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -5864,6 +5873,9 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+down", "ctrl+down", "-", "J":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		// Move item down
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -6228,6 +6240,9 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "r":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		// Rename group or session
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -6377,6 +6392,9 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "d":
+		if h.refuseRemoteWindowAction() {
+			return h, nil
+		}
 		// Show confirmation dialog before deletion (prevents accidental deletion)
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]

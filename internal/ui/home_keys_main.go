@@ -14,6 +14,16 @@ import (
 	"github.com/asheshgoplani/agent-deck/internal/session"
 )
 
+// Remote windows have their own row type so local targets never resolve.
+// Explain the refusal before opening a dialog or saving a reorder.
+func (h *Home) refuseRemoteWindowAction() bool {
+	if h.cursor < 0 || h.cursor >= len(h.flatItems) || h.flatItems[h.cursor].Type != session.ItemTypeRemoteWindow {
+		return false
+	}
+	h.setError(fmt.Errorf("remote windows are display only, select the parent session"))
+	return true
+}
+
 // collapseOrNavUp implements the "h"/"left" collapse-or-parent navigation:
 // collapses an open group/session-windows, or moves the cursor to the parent
 // group of the focused item. Issue #1470.
@@ -34,6 +44,10 @@ func (h *Home) collapseOrNavUp() {
 			}
 		}
 		collapsed = true
+	} else if item.Type == session.ItemTypeRemoteWindow {
+		if i := h.remoteFlatItemIndex(item.RemoteName, item.WindowSessionID); i >= 0 {
+			h.cursor = i
+		}
 	} else if item.Type == session.ItemTypeWindow {
 		sid := item.WindowSessionID
 		h.windowsCollapsed[sid] = true
@@ -382,7 +396,7 @@ func jumpItemName(item session.Item) string {
 		if item.Session != nil {
 			return item.Session.Title
 		}
-	case session.ItemTypeWindow:
+	case session.ItemTypeWindow, session.ItemTypeRemoteWindow:
 		return item.WindowName
 	case session.ItemTypeRemoteGroup:
 		return "remotes/" + item.RemoteName
@@ -484,6 +498,10 @@ func (h *Home) clickedItemID(index int) string {
 		return ""
 	}
 	item := h.flatItems[index]
+	if item.Type == session.ItemTypeRemoteWindow {
+		id, _ := item.Identity()
+		return id
+	}
 	if item.Type == session.ItemTypeSession && item.Session != nil {
 		return "session:" + item.Session.ID
 	}

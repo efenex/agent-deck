@@ -282,7 +282,7 @@ func (h *Home) renderItem(
 		} else {
 			h.renderSessionItem(b, item, selected, snapshot, listWidth)
 		}
-	case session.ItemTypeWindow:
+	case session.ItemTypeWindow, session.ItemTypeRemoteWindow:
 		h.renderWindowItem(b, item, selected)
 	case session.ItemTypeRemoteGroup:
 		h.renderRemoteGroupItemSuffix(b, item, selected, listWidth, h.remoteRepeatSuffix(item, itemIndex))

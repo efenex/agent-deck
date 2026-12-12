@@ -6,7 +6,8 @@ import "strconv"
 // the session list, and false for rows that carry no identity (dividers).
 // Every list row type has one: local group (path), remote group (remote,
 // path), local session (id), creating placeholder (temp id), remote session
-// (remote, id) and window (session id, window id/index).
+// (remote, id), local window (session id, window id/index), remote window
+// (remote, session id, window index).
 func (it Item) Identity() (string, bool) {
 	switch it.Type {
 	case ItemTypeGroup:
@@ -30,6 +31,8 @@ func (it Item) Identity() (string, bool) {
 		}
 	case ItemTypeWindow:
 		return "window\x00" + it.WindowSessionID + "\x00" + it.WindowID + "\x00" + strconv.Itoa(it.WindowIndex), true
+	case ItemTypeRemoteWindow:
+		return "remote-window\x00" + it.RemoteName + "\x00" + it.WindowSessionID + "\x00" + strconv.Itoa(it.WindowIndex), true
 	}
 	return "", false
 }

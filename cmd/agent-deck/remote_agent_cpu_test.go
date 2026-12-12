@@ -313,3 +313,27 @@ func TestRemoteAgent_ProbeWaitsForActivityWhenRowsUnchanged(t *testing.T) {
 	}
 	h.closeAndWait()
 }
+
+// A tmux rename does not touch the registry or the state DB stamp.
+func TestRemoteAgentWindowOnlyChange(t *testing.T) {
+	const before = `[{"id":"s1","windows":[{"index":1,"name":"main"},{"index":2,"name":"build"}]}]`
+	const after = `[{"id":"s1","windows":[{"index":1,"name":"main"},{"index":2,"name":"tests"}]}]`
+	seed := true
+	h := startAgent(t, remoteAgentConfig{
+		WatchPath:  filepath.Join(t.TempDir(), "state.db"),
+		WatchEvery: 5 * time.Millisecond, ProbeQuiet: 10 * time.Millisecond, ActivityEvery: 50 * time.Millisecond,
+		Fingerprint: func() (string, error) { return "unchanged", nil },
+		Probe: func() (string, string, error) {
+			if seed {
+				seed = false
+				return before, "{}", nil
+			}
+			return after, "{}", nil
+		},
+	})
+	defer h.closeAndWait()
+	if r := h.next("window rename"); r.Event != "changed" || r.Sessions != after {
+		t.Fatalf("missed window-only change: %+v", r)
+	}
+	h.noneWithin(100*time.Millisecond, "identical window snapshot")
+}

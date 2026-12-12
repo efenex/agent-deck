@@ -41,7 +41,7 @@ func runRuntimeHealthPerf(t *testing.T, codex bool) {
 		for i := 0; i < 100; i++ {
 			name := fmt.Sprintf("agentdeck_health_%d", i+1)
 			fmt.Fprintln(&names, name)
-			fmt.Fprintf(&windows, "%s|1|0|codex\n", name)
+			fmt.Fprintf(&windows, "%s|1|0|@1|codex|codex\n", name)
 			fmt.Fprintf(&panes, "%s|codex|0|0|0|Codex\n", name)
 		}
 		t.Setenv("HEALTH_FAKE_NAMES", names.String())

@@ -252,7 +252,7 @@ func opbListShim(b testing.TB, sb *opbSandbox, names []string) {
 	for i, name := range names {
 		tool := []string{"bash", "claude", "codex"}[i%3]
 		fmt.Fprintln(&ns, name)
-		fmt.Fprintf(&ws, "%s|1|0|%s\n", name, tool)
+		fmt.Fprintf(&ws, "%s|1|0|@1|%s|%s\n", name, tool, tool)
 		fmt.Fprintf(&ps, "%s|%s|0|0|0|ready\n", name, tool)
 	}
 	for f, data := range map[string]string{"names": ns.String(), "windows": ws.String(), "panes": ps.String()} {
