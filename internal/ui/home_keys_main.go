@@ -14,14 +14,44 @@ import (
 	"github.com/asheshgoplani/agent-deck/internal/session"
 )
 
-// Remote windows have their own row type so local targets never resolve.
-// Explain the refusal before opening a dialog or saving a reorder.
-func (h *Home) refuseRemoteWindowAction() bool {
-	if h.cursor < 0 || h.cursor >= len(h.flatItems) || h.flatItems[h.cursor].Type != session.ItemTypeRemoteWindow {
-		return false
+// Only list navigation and exit pass through to the main switch. Creation
+// uses the owning session's context without moving the cursor. A missing
+// parent must never send a create to localhost.
+func (h *Home) handleRemoteWindowKey(key string) (handled bool, cmd tea.Cmd) {
+	if listNavigationKeys[key] {
+		return false, nil
+	}
+	switch key {
+	case "q", "esc", "G", "alt+/", " ", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+		"0", "!", "@", "#", FilterKeyActive, FilterKeyArchived, FilterKeyError, "*",
+		"shift+1", "shift+2", "shift+3", "shift+5", "shift+6", "shift+7":
+		return false, nil
+	case "n", "N", "g":
+		w := h.flatItems[h.cursor]
+		if i := h.remoteFlatItemIndex(w.RemoteName, w.WindowSessionID); i >= 0 {
+			parent := h.flatItems[i]
+			switch key {
+			case "n":
+				return true, h.showRemoteNewSessionDialog(parent)
+			case "N":
+				return true, h.createRemoteSession(parent.RemoteName)
+			case "g":
+				h.showRemoteSessionGroupDialog(parent)
+				return true, nil
+			}
+		}
 	}
 	h.setError(fmt.Errorf("remote windows are display only, select the parent session"))
-	return true
+	return true, nil
+}
+
+// Default to the remote root. Tab offers a subgroup when the session has one.
+func (h *Home) showRemoteSessionGroupDialog(item session.Item) {
+	if group := item.RemoteSession.Group; group != "" {
+		h.groupDialog.ShowCreateRemoteWithContextDefaultRoot(group, displayGroupName(group), item.RemoteName)
+	} else {
+		h.groupDialog.ShowCreateRemoteWithContext("", "", item.RemoteName)
+	}
 }
 
 // collapseOrNavUp implements the "h"/"left" collapse-or-parent navigation:

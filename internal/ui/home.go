@@ -5482,6 +5482,12 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if h.cursor >= 0 && h.cursor < len(h.flatItems) && h.flatItems[h.cursor].Type == session.ItemTypeRemoteWindow {
+		if handled, cmd := h.handleRemoteWindowKey(key); handled {
+			return h, cmd
+		}
+	}
+
 	switch key {
 	case "q", "ctrl+c":
 		return h.tryQuit()
@@ -5669,9 +5675,6 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+enter":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		// Open the focused session in a new native terminal tab (or
 		// window, per [ui] iterm_open_as), leaving agent-deck running
 		// here. Issue #1069 feature 2 + #1100 remote-session support,
@@ -5716,15 +5719,12 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "alt+enter":
-		if h.refuseRemoteWindowAction() || !h.embeddedLayout {
+		if !h.embeddedLayout {
 			return h, nil
 		}
 		return h, h.attachSelectedLegacy()
 
 	case "enter":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
 			if item.Type == session.ItemTypeRemoteSession && item.RemoteSession != nil {
@@ -5831,9 +5831,6 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+up", "ctrl+up", "+", "K":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		// Move item up
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -5873,9 +5870,6 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "shift+down", "ctrl+down", "-", "J":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		// Move item down
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -6206,19 +6200,7 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				h.groupDialog.ShowCreateRemoteWithContext(parentPath, parentName, item.RemoteName)
 			} else if item.Type == session.ItemTypeRemoteSession && item.RemoteSession != nil {
-				// Remote session: default to a root-level group on the remote;
-				// Tab toggles to a subgroup under the session's current group.
-				if gPath := item.RemoteSession.Group; gPath != "" {
-					gName := gPath
-					if idx := strings.LastIndex(gPath, "/"); idx >= 0 {
-						gName = gPath[idx+1:]
-					}
-					h.groupDialog.ShowCreateRemoteWithContextDefaultRoot(gPath, gName, item.RemoteName)
-				} else {
-					// Ungrouped remote session: root only, no toggle (mirrors
-					// the local ungrouped case below).
-					h.groupDialog.ShowCreateRemoteWithContext("", "", item.RemoteName)
-				}
+				h.showRemoteSessionGroupDialog(item)
 			} else if item.Type == session.ItemTypeGroup {
 				// On group header: default to subgroup mode
 				h.groupDialog.ShowCreateWithContext(item.Group.Path, item.Group.Name)
@@ -6240,9 +6222,6 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "r":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		// Rename group or session
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]
@@ -6392,9 +6371,6 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 
 	case "d":
-		if h.refuseRemoteWindowAction() {
-			return h, nil
-		}
 		// Show confirmation dialog before deletion (prevents accidental deletion)
 		if h.cursor < len(h.flatItems) {
 			item := h.flatItems[h.cursor]

@@ -42,11 +42,91 @@ func TestRemoteWindowRefusesLocalActions(t *testing.T) {
 	h := newTestHomeWithItems(120, 30, rows)
 	defer h.cancel()
 	h.cursor = len(rows) - 1
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'d'}}, {Type: tea.KeyRunes, Runes: []rune{'r'}}, {Type: tea.KeyEnter}} {
+	keys := []tea.KeyMsg{
+		keyMsg("enter"), {Type: tea.KeyEnter, Alt: true}, keyMsg(string(shiftEnterMarker)),
+		{Type: tea.KeyShiftUp}, {Type: tea.KeyShiftDown}, {Type: tea.KeyCtrlUp}, {Type: tea.KeyCtrlDown},
+		{Type: tea.KeyShiftLeft}, {Type: tea.KeyShiftRight}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlZ},
+	}
+	for _, k := range strings.Fields("d r K J + - M D A f F X , p P m L y T c x e R s a o Q B V C E i I u W b Y z") {
+		keys = append(keys, keyMsg(k))
+	}
+	for _, key := range keys {
 		h.clearError()
 		_, cmd := h.handleMainKey(key)
 		if cmd != nil || h.confirmDialog.IsVisible() || h.groupDialog.IsVisible() || h.err == nil || !strings.Contains(h.err.Error(), "display only") {
 			t.Fatalf("%s on remote child should be refused, err=%v confirm=%t", key.String(), h.err, h.confirmDialog.IsVisible())
+		}
+	}
+}
+
+func TestRemoteWindowNavigation(t *testing.T) {
+	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
+	h := newTestHomeWithItems(120, 30, rows)
+	defer h.cancel()
+	for _, key := range []tea.KeyMsg{keyMsg("left"), keyMsg("h"), {Type: tea.KeyUp}} {
+		h.cursor = len(rows) - 1
+		h.handleMainKey(key)
+		if h.cursor != len(rows)-2 || h.err != nil {
+			t.Fatalf("%s should reach the parent, cursor=%d err=%v", key.String(), h.cursor, h.err)
+		}
+	}
+}
+
+func TestRemoteWindowDoubleClick(t *testing.T) {
+	rows := remoteWindowRows(t, "lab", twoRemoteWindows)
+	h := newTestHomeWithItems(120, 30, rows)
+	defer h.cancel()
+	click := tea.MouseMsg{X: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	for click.Y < h.height && h.mouseYToItemIndex(click.Y) != len(rows)-1 {
+		click.Y++
+	}
+	h.handleMouse(click)
+	if h.cursor != len(rows)-1 {
+		t.Fatal("first click did not select the window")
+	}
+	if _, cmd := h.handleMouse(click); cmd != nil || h.lastClickIndex != -1 || h.isAttaching.Load() {
+		t.Fatal("expected a double click without an attach")
+	}
+}
+
+func TestRemoteWindowCreationUsesParent(t *testing.T) {
+	for _, key := range []string{"n", "N", "g"} {
+		t.Run(key, func(t *testing.T) {
+			h := armHomeWithOneRemoteSession(t)
+			defer h.cancel()
+			h.flatItems = remoteWindowRows(t, "lab", twoRemoteWindows)
+			h.cursor = len(h.flatItems) - 1
+			_, cmd := h.handleMainKey(keyMsg(key))
+			switch key {
+			case "n":
+				if h.pendingRemoteName != "lab" || h.newDialog.GetSelectedGroup() != "work" {
+					t.Fatalf("new session target = %q, group = %q", h.pendingRemoteName, h.newDialog.GetSelectedGroup())
+				}
+			case "N":
+				// Only the configured remote path arms the SSH attach. Never run it.
+				if cmd == nil || !h.isAttaching.Load() || len(h.instances) != 0 {
+					t.Fatal("quick create did not prepare a remote attach")
+				}
+			case "g":
+				if h.groupDialog.RemoteName() != "lab" || h.groupDialog.contextParentPath != "work" || h.groupDialog.GetParentPath() != "" {
+					t.Fatal("expected remote root group with a subgroup toggle under work")
+				}
+			}
+		})
+	}
+}
+
+func TestRemoteWindowCreationWithoutParent(t *testing.T) {
+	rows := remoteWindowRows(t, "other", "")
+	// A matching session ID on another host must never serve as the parent.
+	rows = append(rows, remoteWindowRows(t, "lab", twoRemoteWindows)[3])
+	h := newTestHomeWithItems(120, 30, rows)
+	defer h.cancel()
+	h.cursor = len(rows) - 1
+	for _, k := range []string{"n", "N", "g"} {
+		h.clearError()
+		if _, cmd := h.handleMainKey(keyMsg(k)); cmd != nil || h.err == nil || !strings.Contains(h.err.Error(), "display only") {
+			t.Fatalf("%s without a parent should be refused, err=%v", k, h.err)
 		}
 	}
 }

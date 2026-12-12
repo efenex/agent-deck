@@ -120,7 +120,7 @@ For remote group headers, `Enter`/`Tab` toggles collapse and `h`/Left collapses 
 
 Local parent rows with sub-sessions (for example a conductor and the sessions it spawned) carry a `▾N`/`▸N` child-fold badge after the row title. `Tab`/`l`/`→` toggles just that child list; `h`/`←` folds it shut, and on an already-folded parent continues to the window fold or the group collapse. Unfolding a parent also reopens its window rows, and a search jump or focus request to a hidden child unfolds its parent. Folded parents keep their own row, mirroring a collapsed group header, and the fold state persists per machine alongside the other view preferences.
 
-When a remote reports multiple tmux windows, the session row represents the primary window. Each additional window appears below it with its index, name and current command. These rows are read-only. Press `h` or Left to return to the session, then `Enter` to attach. Older remotes show just the session.
+When a remote reports multiple tmux windows, the session row represents the primary window. Each additional window appears below it with its index, name and current command. These rows are read-only. Press `h` or Left to return to the session, then `Enter` to attach. On a window row, `n`, `N` and `g` use the parent session's remote for new sessions and groups. Older remotes show just the session.
 
 ### Copy & Text Selection
 
