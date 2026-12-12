@@ -115,6 +115,13 @@ func RefreshSessionCache() {
 
 	sessionCacheMu.Lock()
 	sessionCacheData = newSessionCache
+	if newSessionCache == nil {
+		// Invalidate existence checks, but let the last good window snapshot
+		// expire normally so a transient failure doesn't hide its rows.
+		sessionCacheTime = time.Time{}
+		sessionCacheMu.Unlock()
+		return
+	}
 	sessionCacheTime = time.Now()
 	sessionCacheMu.Unlock()
 
@@ -128,7 +135,7 @@ func RefreshSessionCache() {
 var listWindowsFormat = tmuxFmt("#{session_name}", "#{window_activity}", "#{window_index}", "#{window_id}", "#{pane_current_command}", "#{window_name}")
 
 // ListWindowsOnSocket takes one bounded snapshot of a whole tmux server.
-// A failed probe returns nil maps, invalidating both caches together.
+// A failed probe returns nil maps. A missing server returns empty maps.
 func ListWindowsOnSocket(ctx context.Context, socket string) (map[string]int64, map[string][]WindowInfo) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

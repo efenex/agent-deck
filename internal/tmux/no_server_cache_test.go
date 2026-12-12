@@ -6,6 +6,18 @@ import (
 	"time"
 )
 
+func TestRefreshSessionCache_FailureKeepsWindows(t *testing.T) {
+	writeFakeTmux(t, t.TempDir(), "exit 1")
+	SeedWindowCacheForTest(t, map[string][]WindowInfo{"worker": {{Name: "main"}, {Name: "tests"}}})
+	RefreshSessionCache()
+	if wins := GetCachedWindows("worker"); len(wins) != 2 || wins[1].Name != "tests" {
+		t.Fatalf("failed refresh lost cached windows: %+v", wins)
+	}
+	if _, valid := sessionExistsFromCache("worker"); valid {
+		t.Fatal("failed refresh should invalidate session existence")
+	}
+}
+
 // With no tmux server, `list-windows -a` exits with "no server running". That
 // is an authoritative empty listing: caching it as invalid left the cache
 // stale forever, so every dead session's status check forked its own
