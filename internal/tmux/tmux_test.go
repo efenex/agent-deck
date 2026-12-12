@@ -2748,11 +2748,11 @@ func TestSplitIntoChunks_SplitsAtNewlineBoundary(t *testing.T) {
 
 func TestParseWindowCacheFromListWindows(t *testing.T) {
 	// Simulate list-windows output with extended format (tmuxFieldSep-delimited,
-	// session_name | window_activity | window_index | window_id | window_name).
+	// session_name | window_activity | window_index | window_id | pane_current_command | window_name).
 	lines := []string{
-		tmuxFmt("agentdeck_proj_abc12345", "1704067200", "0", "@3", "main"),
-		tmuxFmt("agentdeck_proj_abc12345", "1704067300", "1", "@7", "tests"),
-		tmuxFmt("agentdeck_other_def67890", "1704067100", "0", "@5", "bash"),
+		tmuxFmt("agentdeck_proj_abc12345", "1704067200", "0", "@3", "sh", "main"),
+		tmuxFmt("agentdeck_proj_abc12345", "1704067300", "1", "@7", "go", "tests"),
+		tmuxFmt("agentdeck_other_def67890", "1704067100", "0", "@5", "bash", "bash"),
 	}
 
 	sessionCache, windowCache := parseListWindowsOutput(strings.Join(lines, "\n"))
@@ -2767,6 +2767,7 @@ func TestParseWindowCacheFromListWindows(t *testing.T) {
 	assert.Equal(t, "@3", windowCache["agentdeck_proj_abc12345"][0].ID)
 	assert.Equal(t, 1, windowCache["agentdeck_proj_abc12345"][1].Index)
 	assert.Equal(t, "@7", windowCache["agentdeck_proj_abc12345"][1].ID)
+	assert.Equal(t, "go", windowCache["agentdeck_proj_abc12345"][1].CurrentCommand)
 	assert.Len(t, windowCache["agentdeck_other_def67890"], 1)
 }
 

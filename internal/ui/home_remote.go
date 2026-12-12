@@ -381,7 +381,7 @@ func (h *Home) applyRemoteFetch(msg remoteSessionsFetchedMsg) (tea.Model, tea.Cm
 	// directly), but the pill froze on the previous fetch's totals.
 	// Invalidate so the next View() recomputes.
 	h.cachedStatusCounts.valid.Store(false)
-	h.rebuildFlatItems()
+	h.rebuildFlatItemsPreservingSelection(h.captureSelectedItemIdentity())
 	// #2704: a focus request that arrived before its session did.
 	focusCmd := h.retryPendingRemoteFocus(time.Now())
 	if !roundDone {
@@ -1321,6 +1321,9 @@ func (h *Home) adjacentRemoteSibling(item session.Item, delta int) (id string, o
 	key := siblingKey(h.flatItems[from])
 	for i := from + delta; i >= 0 && i < len(h.flatItems); i += delta {
 		it := h.flatItems[i]
+		if it.Type == session.ItemTypeRemoteWindow {
+			continue
+		}
 		if !sameRow(it) {
 			return "", false // left the bucket: a header or another group
 		}

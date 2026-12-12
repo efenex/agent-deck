@@ -1321,6 +1321,8 @@ To also see fetch failures in JSON, add `--with-errors` (or the equivalent `--js
 
 In the TUI, remote sessions use the same status indicators and nested group tree as local sessions. A remote session whose `parent_session_id` (included in `--json` when set) names another session in the same remote group, such as a conductor's child, is shown one level under that parent; when the parent is not listed there it is shown flat. Each `--json` row also carries `favorite: true` when the session is a favourite on the remote (the key is absent otherwise, and from remotes too old to report it), so a remote favourite needs no separate `remote <name> list --json` call. Remote headers and groups can be collapsed, and `K`/`J` preserve a manual order within each remote group, moving a conductor's child only among its siblings. A session's location (local or SSH host plus remote path) is part of its identity, so identical titles at different locations do not collide.
 
+For sessions with two or more tmux windows, the optional `windows` array in `list --json` and `remote sessions --json` contains each window's `index`, `name` and `current_command` in index order. The TUI shows each window after the first as a read-only child. Older remotes omit the field.
+
 ### remote conversation and status reads
 
 ```bash

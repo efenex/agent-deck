@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ run() {
  set -- $1
  case "$1" in
  list-sessions) cat "$LIST_BUDGET/names";;
- list-windows) while IFS= read -r n; do printf '%s|1700000000|0|@1|claude\n' "$n"; done < "$LIST_BUDGET/names";;
+ list-windows) while IFS= read -r n; do printf '%s|1700000000|0|@1|claude|main\n%s|1700000001|2|@2|go|tests\n' "$n" "$n"; done < "$LIST_BUDGET/names";;
  list-panes) while IFS= read -r n; do printf '%s|claude|0|0|0|claude\n' "$n"; done < "$LIST_BUDGET/names";;
  capture-pane)
   t=""
@@ -82,6 +83,9 @@ func TestSessionListLiveTmuxCallsDoNotScaleWithSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if strings.Count(string(raw), "list-windows -a") != 1 || !strings.Contains(string(raw), "#{pane_current_command}|#{window_name}") {
+			t.Errorf("want one window snapshot with current commands, got %s", raw)
+		}
 		captureProcs := 0
 		for _, line := range lines {
 			if strings.Contains(line, "capture-pane") {
@@ -90,6 +94,10 @@ func TestSessionListLiveTmuxCallsDoNotScaleWithSessions(t *testing.T) {
 		}
 		subs := make([]session.Substate, 0, n)
 		for _, row := range out.Sessions {
+			data, err := json.Marshal(row)
+			if err != nil || !strings.Contains(string(data), `"windows":[{"index":0,"name":"main","current_command":"claude"},{"index":2,"name":"tests","current_command":"go"}]`) {
+				t.Fatalf("missing window metadata in live JSON: %s (%v)", data, err)
+			}
 			subs = append(subs, session.Substate(row.Substate))
 		}
 		return captureProcs, len(lines), subs

@@ -188,7 +188,7 @@ func buildRemoteRows(remoteName string, sessions []session.RemoteSessionInfo, co
 		for t, idx := range top {
 			lastTop := t == len(top)-1
 			kids := children[sessions[idx].ID]
-			items = append(items, session.Item{
+			items = appendRemoteSessionRows(items, session.Item{
 				Type:          session.ItemTypeRemoteSession,
 				RemoteSession: &sessions[idx],
 				RemoteName:    remoteName,
@@ -198,7 +198,7 @@ func buildRemoteRows(remoteName string, sessions []session.RemoteSessionInfo, co
 			})
 			for k, kidx := range kids {
 				lastKid := k == len(kids)-1
-				items = append(items, session.Item{
+				items = appendRemoteSessionRows(items, session.Item{
 					Type:                session.ItemTypeRemoteSession,
 					RemoteSession:       &sessions[kidx],
 					RemoteName:          remoteName,
@@ -213,6 +213,39 @@ func buildRemoteRows(remoteName string, sessions []session.RemoteSessionInfo, co
 		}
 	}
 
+	return items
+}
+
+// The session row represents the primary (lowest-index) window. Additional
+// windows share the local renderer, but carry no local session or window ID.
+func appendRemoteSessionRows(items []session.Item, parent session.Item) []session.Item {
+	items = append(items, parent)
+	rs := parent.RemoteSession
+	if rs.Archived || len(rs.Windows) < 2 {
+		return items
+	}
+	parentLast := parent.IsLastInGroup
+	if parent.IsSubSession {
+		parentLast = parent.IsLastSubSession
+	}
+	extra := rs.Windows[1:]
+	for i, w := range extra {
+		last := i == len(extra)-1
+		items = append(items, session.Item{
+			Type:                session.ItemTypeRemoteWindow,
+			RemoteName:          parent.RemoteName,
+			WindowSessionID:     rs.ID,
+			WindowIndex:         w.Index,
+			WindowName:          w.Name,
+			WindowTool:          w.CurrentCommand,
+			Level:               parent.Level + 1,
+			Path:                parent.Path,
+			IsWindow:            true,
+			IsLastWindow:        last,
+			IsLastInGroup:       parentLast && last,
+			ParentIsLastInGroup: parentLast,
+		})
+	}
 	return items
 }
 

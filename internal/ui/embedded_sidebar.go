@@ -26,7 +26,7 @@ func flattenSidebarItems(items []session.Item) []session.Item {
 		switch item.Type {
 		case session.ItemTypeGroup, session.ItemTypeRemoteGroup:
 			continue
-		case session.ItemTypeSession, session.ItemTypeWindow, session.ItemTypeRemoteSession:
+		case session.ItemTypeSession, session.ItemTypeWindow, session.ItemTypeRemoteSession, session.ItemTypeRemoteWindow:
 			item.Level = 0
 			item.IsLastInGroup = false
 			item.ParentIsLastInGroup = false

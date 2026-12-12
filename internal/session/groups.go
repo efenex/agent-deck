@@ -36,7 +36,8 @@ const (
 	ItemTypeRemoteGroup
 	ItemTypeRemoteSession
 	ItemTypeWindow
-	ItemTypeDivider // Non-selectable separator between view-mode sections (running-on-top, etc.)
+	ItemTypeDivider      // Non-selectable separator between view-mode sections (running-on-top, etc.)
+	ItemTypeRemoteWindow // Display only. Never resolve a local instance or tmux target.
 )
 
 // Item represents a single item in the flattened group tree view
@@ -58,12 +59,12 @@ type Item struct {
 	IsSubSession        bool   // True if this session has a parent session
 	IsLastSubSession    bool   // True if this is the last sub-session of its parent (for tree rendering)
 	ParentIsLastInGroup bool   // True if parent session is last top-level item (for tree line rendering)
-	IsWindow            bool   // True for ItemTypeWindow items
+	IsWindow            bool   // True for local and remote window items
 	IsLastWindow        bool   // True if last window of parent session
 	WindowIndex         int    // Tmux window index (for ItemTypeWindow)
 	WindowID            string // Stable tmux window id, e.g. "@12" (for ItemTypeWindow)
 	WindowName          string // Tmux window name (for ItemTypeWindow)
-	WindowSessionID     string // Parent session ID (for ItemTypeWindow)
+	WindowSessionID     string // Parent session ID, scoped by RemoteName for remote windows
 	WindowTool          string // Detected tool in this window (claude, gemini, etc.)
 	CreatingID          string // Non-empty for placeholder items (worktree creation in progress)
 	CreatingTitle       string // Display title for creating placeholder

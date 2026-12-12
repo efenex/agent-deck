@@ -1,6 +1,41 @@
 package session
 
-import "github.com/asheshgoplani/agent-deck/internal/tmux"
+import (
+	"context"
+
+	"github.com/asheshgoplani/agent-deck/internal/tmux"
+)
+
+// ListedWindows returns only sessions with extra windows, including their
+// primary window. It reuses the list-windows snapshot warmed by
+// RefreshInstancesForCLIStatus. A separate tmux server requires its own
+// snapshot, shared across all rows on that socket. Never match an isolated
+// session to a same-named session on the default server.
+func ListedWindows(ctx context.Context, instances []*Instance, cached map[*Instance]bool) map[*Instance][]tmux.WindowInfo {
+	result := make(map[*Instance][]tmux.WindowInfo)
+	bySocket := make(map[string]map[string][]tmux.WindowInfo)
+	for _, inst := range instances {
+		ts := inst.GetTmuxSession()
+		if cached[inst] || ts == nil {
+			continue
+		}
+		var windows []tmux.WindowInfo
+		if ts.SocketName == tmux.DefaultSocketName() {
+			windows = tmux.GetCachedWindows(ts.TmuxName())
+		} else {
+			snapshot, ok := bySocket[ts.SocketName]
+			if !ok {
+				_, snapshot = tmux.ListWindowsOnSocket(ctx, ts.SocketName)
+				bySocket[ts.SocketName] = snapshot
+			}
+			windows = snapshot[ts.TmuxName()]
+		}
+		if len(windows) >= 2 {
+			result[inst] = windows
+		}
+	}
+	return result
+}
 
 var listStatusSessionNames = tmux.ListSessionNamesOnSocket
 

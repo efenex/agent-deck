@@ -123,8 +123,7 @@ func TestNoClientFieldSep_FixResolvesSession(t *testing.T) {
 	const sess = "agentdeck_conductor-fixcase_aabbccdd"
 	socket := makeIsolatedServerNamed(t, sess)
 
-	format := tmuxFmt("#{session_name}", "#{window_activity}", "#{window_index}", "#{window_id}", "#{window_name}")
-	out := listWindows(t, socket, format)
+	out := listWindows(t, socket, listWindowsFormat)
 
 	if !strings.Contains(out, tmuxFieldSep) {
 		t.Fatalf("expected the printable field separator %q to survive the no-client path; got %q", tmuxFieldSep, out)
@@ -265,7 +264,7 @@ func TestPipePath_FieldSepResolvesSessionAndPane(t *testing.T) {
 func TestParseListWindowsOutput_FieldSepInWindowName(t *testing.T) {
 	const sess = "agentdeck_conductor-x_deadbeef"
 	weirdName := "my|weird|window"
-	line := tmuxFmt(sess, "1781842421", "0", "@1", weirdName)
+	line := tmuxFmt(sess, "1781842421", "0", "@1", "sh", weirdName)
 
 	sessions, windows := parseListWindowsOutput(line)
 	if _, ok := sessions[sess]; !ok {

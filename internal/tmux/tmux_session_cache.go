@@ -111,29 +111,17 @@ func RefreshSessionCache() {
 		statusLog.Debug("refresh_cache_subprocess_fallback")
 	}
 
-	// Subprocess fallback: list-windows -a (3s timeout to prevent freeze when server is dead)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	cmd := tmuxExecContext(ctx, DefaultSocketName(), "list-windows", "-a", "-F", tmuxFmt("#{session_name}", "#{window_activity}", "#{window_index}", "#{window_id}", "#{window_name}"))
-	output, err := commandOutput(cmd)
-	// "no server running" is an authoritative empty listing, not a failed
-	// one. Caching it as invalid sent every session's status check to its
-	// own has-session fork each pass (~37 forks/s with 492 dead rows).
-	if err != nil && ctx.Err() == nil && isEmptyTmuxServerResult(err) {
-		output, err = nil, nil
-	}
-	if err != nil {
-		sessionCacheMu.Lock()
-		sessionCacheData = nil
+	newSessionCache, newWindowCache := ListWindowsOnSocket(context.Background(), DefaultSocketName())
+
+	sessionCacheMu.Lock()
+	sessionCacheData = newSessionCache
+	if newSessionCache == nil {
+		// Invalidate existence checks, but let the last good window snapshot
+		// expire normally so a transient failure doesn't hide its rows.
 		sessionCacheTime = time.Time{}
 		sessionCacheMu.Unlock()
 		return
 	}
-
-	newSessionCache, newWindowCache := parseListWindowsOutput(string(output))
-
-	sessionCacheMu.Lock()
-	sessionCacheData = newSessionCache
 	sessionCacheTime = time.Now()
 	sessionCacheMu.Unlock()
 
@@ -143,11 +131,27 @@ func RefreshSessionCache() {
 	windowCacheMu.Unlock()
 }
 
-// parseListWindowsOutput parses the output of `tmux list-windows -a` with the
-// extended format tmuxFmt("#{session_name}", "#{window_activity}",
-// "#{window_index}", "#{window_id}", "#{window_name}"). window_name is last
-// so a tmuxFieldSep inside it survives SplitN.
-// Returns session-level max activity and per-session window info.
+// Keep the free-text name last so embedded separators survive SplitN.
+var listWindowsFormat = tmuxFmt("#{session_name}", "#{window_activity}", "#{window_index}", "#{window_id}", "#{pane_current_command}", "#{window_name}")
+
+// ListWindowsOnSocket takes one bounded snapshot of a whole tmux server.
+// A failed probe returns nil maps. A missing server returns empty maps.
+func ListWindowsOnSocket(ctx context.Context, socket string) (map[string]int64, map[string][]WindowInfo) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	output, err := commandOutput(tmuxExecContext(ctx, socket, "list-windows", "-a", "-F", listWindowsFormat))
+	// "no server running" is an authoritative empty listing. A nil
+	// session cache would send every row to its own has-session fork.
+	if err != nil {
+		if ctx.Err() != nil || !isEmptyTmuxServerResult(err) {
+			return nil, nil
+		}
+		output = nil
+	}
+	return parseListWindowsOutput(string(output))
+}
+
+// parseListWindowsOutput returns session-level max activity and per-session windows.
 func parseListWindowsOutput(output string) (map[string]int64, map[string][]WindowInfo) {
 	sessionCache := make(map[string]int64)
 	windowCache := make(map[string][]WindowInfo)
@@ -156,7 +160,7 @@ func parseListWindowsOutput(output string) (map[string]int64, map[string][]Windo
 		if line == "" {
 			continue
 		}
-		parts := strings.SplitN(line, tmuxFieldSep, 5)
+		parts := strings.SplitN(line, tmuxFieldSep, 6)
 		if len(parts) < 2 {
 			continue
 		}
@@ -169,15 +173,15 @@ func parseListWindowsOutput(output string) (map[string]int64, map[string][]Windo
 			sessionCache[name] = activity
 		}
 
-		// Window-level: only if we have index, id and name fields
-		if len(parts) == 5 {
+		if len(parts) == 6 {
 			var idx int
 			_, _ = fmt.Sscanf(parts[2], "%d", &idx)
 			windowCache[name] = append(windowCache[name], WindowInfo{
-				Index:    idx,
-				ID:       parts[3],
-				Name:     parts[4],
-				Activity: activity,
+				Index:          idx,
+				ID:             parts[3],
+				CurrentCommand: parts[4],
+				Name:           parts[5],
+				Activity:       activity,
 			})
 		}
 	}

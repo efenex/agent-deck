@@ -962,3 +962,21 @@ func TestRemoteChannel_ChangeFromReplyHasDataOnlyForListings(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteWindowSnapshot(t *testing.T) {
+	c := RemoteChannel{name: "lab"}
+	for _, tc := range []struct{ input, want string }{
+		{`[{"id":"s1","windows":[{"index":1,"name":"main"},{"index":4,"name":"te\nsts","current_command":"g\u001bo","activity":42}]}]`, `"windows":[{"index":1,"name":"main","current_command":""},{"index":4,"name":"tests","current_command":"go"}]`},
+		{`[{"id":"s1","windows":[{"index":1,"name":"main"}]}]`, ""},
+		{`[{"id":"s1"}]`, ""},
+	} {
+		ch := c.changeFromReply(remoteChannelReply{Sessions: tc.input})
+		if !ch.HasData || len(ch.Sessions) != 1 || ch.Sessions[0].RemoteName != "lab" {
+			t.Fatalf("bad snapshot: %+v", ch)
+		}
+		raw, err := json.Marshal(ch.Sessions)
+		if err != nil || !strings.Contains(string(raw), tc.want) || (tc.want == "" && strings.Contains(string(raw), `"windows"`)) {
+			t.Fatalf("unexpected forwarded windows: %s (%v)", raw, err)
+		}
+	}
+}

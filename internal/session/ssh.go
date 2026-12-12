@@ -1297,6 +1297,16 @@ func parseRemoteSessions(output []byte) ([]RemoteSessionInfo, error) {
 	for i := range sessions {
 		sessions[i].Title = termtext.Clean(sessions[i].Title)
 		sessions[i].Group = termtext.Clean(sessions[i].Group)
+		// Keep remote sessions --json consistent with list --json even
+		// when the remote includes a lone primary window.
+		if len(sessions[i].Windows) < 2 {
+			sessions[i].Windows = nil
+		}
+		for j := range sessions[i].Windows {
+			w := &sessions[i].Windows[j]
+			w.Name = termtext.Clean(w.Name)
+			w.CurrentCommand = termtext.Clean(w.CurrentCommand)
+		}
 	}
 	return sessions, nil
 }
@@ -3198,6 +3208,9 @@ type RemoteSessionInfo struct {
 	// than 1.16.11, or tmux could not be asked there); an empty list means
 	// nobody. See ViewerList.
 	Viewers *[]tmux.Viewer `json:"viewers,omitempty"`
+
+	// Windows lists multi-window sessions in tmux index order, primary first.
+	Windows []tmux.WindowInfo `json:"windows,omitempty"`
 
 	// ParentSessionID is the remote session's parent (its conductor), as
 	// `list --json` on the remote reports it, so the controller can nest a

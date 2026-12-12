@@ -7,6 +7,17 @@ This page covers what an external poller (the Mac app, a script) must do when it
 
 The polling rules themselves (single flight per remote, deadline, exponential backoff capped at 5 minutes, no new poll while one runs, across processes too) are in [remote-polling-contract.md](remote-polling-contract.md). This page adds the parts that are specific to driving the CLI as a child process.
 
+## Remote window metadata
+
+Live `list --json` and `remote sessions --json` rows include a `windows` array
+when the snapshot contains at least two tmux windows. Entries appear in index
+order and contain `index`, `name` and `current_command` (the active pane's
+command without arguments).
+The first entry is the primary window, even on a server with a nonzero base
+index. Older remotes and sessions without a window snapshot omit the field.
+Use the remote name, session ID and window index together to identify a row
+within a snapshot. Window indexes can change when tmux renumbers windows.
+
 ## What a caller must do
 
 1. **End the process you started, with SIGTERM first.** Give each CLI call a deadline. When the deadline passes, send SIGTERM (or SIGINT) to the CLI process, and SIGKILL only if it is still alive a few seconds later. On SIGTERM the CLI kills its ssh process groups before it exits. SIGKILL cannot be handled, so the CLI cannot clean up its ssh; then only the remote-side `timeout` wrapper (below) ends the remote command.

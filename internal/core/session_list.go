@@ -86,6 +86,8 @@ type SessionRow struct {
 	LastActivityAt    string         `json:"last_activity_at,omitempty" doc:"live"`
 	Viewers           *[]tmux.Viewer `json:"viewers,omitempty" doc:"live; absent when tmux could not be asked"`
 
+	Windows []tmux.WindowInfo `json:"windows,omitempty" doc:"live; two or more tmux windows in index order, primary first"`
+
 	// BackgroundWork is the in-flight background work behind substate
 	// background-work (issue #2473).
 	BackgroundWork *tmux.BackgroundWork `json:"background_work,omitempty" doc:"live; in-flight background work (workflow, agent, bash, monitor) behind substate background-work"`
@@ -188,6 +190,7 @@ func staticSessionRow(inst *session.Instance, instances []*session.Instance, pro
 // are recovered from; instances may be a subset of it.
 func liveSessionRows(ctx context.Context, profile string, instances, all []*session.Instance, cached map[*session.Instance]bool, transcripts map[*session.Instance]string) []SessionRow {
 	rows := make([]SessionRow, len(instances))
+	windows := session.ListedWindows(ctx, instances, cached)
 	viewers := session.ViewersByTmuxSession(ctx, instances)
 	var pass session.StatusUpdatePass
 	for i, inst := range instances {
@@ -220,6 +223,7 @@ func liveSessionRows(ctx context.Context, profile string, instances, all []*sess
 		row.LastActivityAt = inst.DisplayLastActivityTime().Format(time.RFC3339Nano)
 		if tmuxSess := inst.GetTmuxSession(); tmuxSess != nil {
 			row.TmuxSession = tmuxSess.Name
+			row.Windows = windows[inst]
 			if v, known := viewers[tmuxSess.Name]; known {
 				row.Viewers = &v
 			}

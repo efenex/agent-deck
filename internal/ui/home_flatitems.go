@@ -359,7 +359,8 @@ func (h *Home) captureSelectedItemIdentity() selectedItemIdentity {
 		} else if item.CreatingID != "" {
 			identity.creatingID = item.CreatingID
 		}
-	case session.ItemTypeWindow:
+	case session.ItemTypeWindow, session.ItemTypeRemoteWindow:
+		identity.remoteName = item.RemoteName
 		identity.windowSessionID = item.WindowSessionID
 		identity.windowIndex = item.WindowIndex
 	case session.ItemTypeRemoteGroup:
@@ -375,6 +376,25 @@ func (h *Home) captureSelectedItemIdentity() selectedItemIdentity {
 }
 
 func (h *Home) restoreSelectedItemIdentity(identity selectedItemIdentity) bool {
+	if identity.remoteName != "" && identity.windowSessionID != "" {
+		parent := h.remoteFlatItemIndex(identity.remoteName, identity.windowSessionID)
+		if parent < 0 {
+			return false
+		}
+		// If the window closed, stay on its remote parent.
+		h.cursor = parent
+		for i := parent + 1; i < len(h.flatItems); i++ {
+			item := h.flatItems[i]
+			if item.Type != session.ItemTypeRemoteWindow {
+				break
+			}
+			if item.WindowIndex == identity.windowIndex {
+				h.cursor = i
+				break
+			}
+		}
+		return true
+	}
 	for i, item := range h.flatItems {
 		switch {
 		case identity.windowSessionID != "" && item.Type == session.ItemTypeWindow && item.WindowSessionID == identity.windowSessionID && item.WindowIndex == identity.windowIndex:

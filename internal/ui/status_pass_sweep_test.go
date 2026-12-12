@@ -24,7 +24,7 @@ func TestBackgroundStatusPassOwnershipLinear(t *testing.T) {
 	for j := 0; j < n; j++ {
 		name := fmt.Sprintf("agentdeck_background_pass_%d", j)
 		fmt.Fprintln(&names, name)
-		fmt.Fprintf(&windows, "%s|1|0|codex\n", name)
+		fmt.Fprintf(&windows, "%s|1|0|@1|codex|codex\n", name)
 		fmt.Fprintf(&panes, "%s|codex|0|0|0|⠋ Working\n", name)
 		inst := &session.Instance{ID: name, Title: name, Tool: "codex", Status: session.StatusWaiting, ProjectPath: dir, CreatedAt: time.Now().Add(-time.Hour)}
 		inst.SetTmuxSessionForTest(&tmux.Session{Name: name, SocketName: "status-pass-fixture", Command: "codex"})

@@ -3289,7 +3289,8 @@ func buildListJSONRows(profileName string, instances, all []*session.Instance, c
 		// deck's "who else is viewing" indicator reads it from here). A
 		// pointer so "nobody" ([]) and "unknown" (absent: tmux could not be
 		// asked, or a build predating the field) stay distinct.
-		Viewers *[]tmux.Viewer `json:"viewers,omitempty"`
+		Viewers *[]tmux.Viewer    `json:"viewers,omitempty"`
+		Windows []tmux.WindowInfo `json:"windows,omitempty"`
 
 		// BackgroundWork is the in-flight background work behind substate
 		// background-work (issue #2473): kind, task, step/steps, elapsed,
@@ -3304,6 +3305,7 @@ func buildListJSONRows(profileName string, instances, all []*session.Instance, c
 	}
 	sessions := make([]sessionJSON, len(instances))
 	transcripts := session.ListedTranscriptPaths(instances)
+	windows := session.ListedWindows(context.Background(), instances, cached)
 	viewers := session.ViewersByTmuxSession(context.Background(), instances)
 	var pass session.StatusUpdatePass
 	for i, inst := range instances {
@@ -3368,6 +3370,7 @@ func buildListJSONRows(profileName string, instances, all []*session.Instance, c
 		sj.TmuxSocketName, sj.TmuxBinary = tmuxRouteFields(inst)
 		if tmuxSess := inst.GetTmuxSession(); tmuxSess != nil {
 			sj.TmuxSession = tmuxSess.Name
+			sj.Windows = windows[inst]
 			if v, known := viewers[tmuxSess.Name]; known {
 				sj.Viewers = &v
 			}

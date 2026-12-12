@@ -14,6 +14,53 @@ import (
 	"github.com/asheshgoplani/agent-deck/internal/session"
 )
 
+// Intercept only actions on the selected row. Navigation, global shortcuts
+// and unbound keys keep their normal behavior in handleMainKey.
+func (h *Home) handleRemoteWindowKey(key string) (handled bool, cmd tea.Cmd) {
+	switch key {
+	case "n", "N", "g":
+		// Create in the parent's context. A missing parent must never
+		// fall through to local creation.
+		w := h.flatItems[h.cursor]
+		if i := h.remoteFlatItemIndex(w.RemoteName, w.WindowSessionID); i >= 0 {
+			parent := h.flatItems[i]
+			switch key {
+			case "n":
+				return true, h.showRemoteNewSessionDialog(parent)
+			case "N":
+				return true, h.createRemoteSession(parent.RemoteName)
+			case "g":
+				h.showRemoteSessionGroupDialog(parent)
+				return true, nil
+			}
+		}
+	case "enter", "alt+enter", "shift+enter",
+		"shift+up", "ctrl+up", "+", "K", "shift+down", "ctrl+down", "-", "J",
+		"shift+left", "shift+right", ",", "p", "P", "shift+p", "m", "L",
+		"f", "F", "shift+f", defaultHotkeyBindings[hotkeySkillsManager],
+		"M", "shift+m", "b", "W", "shift+w", "r", defaultHotkeyBindings[hotkeySessionRef],
+		"E", "d", "D", "A", "shift+u", "X", "I", "u",
+		defaultHotkeyBindings[hotkeyQuickApprove], defaultHotkeyBindings[hotkeyPromptSession],
+		defaultHotkeyBindings[hotkeyQueueMessage], "y", "R", "T", "c",
+		defaultHotkeyBindings[hotkeyContextInspector], defaultHotkeyBindings[hotkeyCopyInfo],
+		defaultHotkeyBindings[hotkeyCopyPane], "Y", "shift+y", "x", "e", "ctrl+g":
+		// Refuse these row actions and orphaned creation requests alike.
+	default:
+		return false, nil
+	}
+	h.setError(fmt.Errorf("remote windows are display only, select the parent session"))
+	return true, nil
+}
+
+// Default to the remote root. Tab offers a subgroup when the session has one.
+func (h *Home) showRemoteSessionGroupDialog(item session.Item) {
+	if group := item.RemoteSession.Group; group != "" {
+		h.groupDialog.ShowCreateRemoteWithContextDefaultRoot(group, displayGroupName(group), item.RemoteName)
+	} else {
+		h.groupDialog.ShowCreateRemoteWithContext("", "", item.RemoteName)
+	}
+}
+
 // collapseOrNavUp implements the "h"/"left" collapse-or-parent navigation:
 // collapses an open group/session-windows, or moves the cursor to the parent
 // group of the focused item. Issue #1470.
@@ -34,6 +81,10 @@ func (h *Home) collapseOrNavUp() {
 			}
 		}
 		collapsed = true
+	} else if item.Type == session.ItemTypeRemoteWindow {
+		if i := h.remoteFlatItemIndex(item.RemoteName, item.WindowSessionID); i >= 0 {
+			h.cursor = i
+		}
 	} else if item.Type == session.ItemTypeWindow {
 		sid := item.WindowSessionID
 		h.windowsCollapsed[sid] = true
@@ -382,7 +433,7 @@ func jumpItemName(item session.Item) string {
 		if item.Session != nil {
 			return item.Session.Title
 		}
-	case session.ItemTypeWindow:
+	case session.ItemTypeWindow, session.ItemTypeRemoteWindow:
 		return item.WindowName
 	case session.ItemTypeRemoteGroup:
 		return "remotes/" + item.RemoteName
@@ -484,6 +535,10 @@ func (h *Home) clickedItemID(index int) string {
 		return ""
 	}
 	item := h.flatItems[index]
+	if item.Type == session.ItemTypeRemoteWindow {
+		id, _ := item.Identity()
+		return id
+	}
 	if item.Type == session.ItemTypeSession && item.Session != nil {
 		return "session:" + item.Session.ID
 	}

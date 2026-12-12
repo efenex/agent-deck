@@ -5482,6 +5482,12 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if h.cursor >= 0 && h.cursor < len(h.flatItems) && h.flatItems[h.cursor].Type == session.ItemTypeRemoteWindow {
+		if handled, cmd := h.handleRemoteWindowKey(key); handled {
+			return h, cmd
+		}
+	}
+
 	switch key {
 	case "q", "ctrl+c":
 		return h.tryQuit()
@@ -6194,19 +6200,7 @@ func (h *Home) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				h.groupDialog.ShowCreateRemoteWithContext(parentPath, parentName, item.RemoteName)
 			} else if item.Type == session.ItemTypeRemoteSession && item.RemoteSession != nil {
-				// Remote session: default to a root-level group on the remote;
-				// Tab toggles to a subgroup under the session's current group.
-				if gPath := item.RemoteSession.Group; gPath != "" {
-					gName := gPath
-					if idx := strings.LastIndex(gPath, "/"); idx >= 0 {
-						gName = gPath[idx+1:]
-					}
-					h.groupDialog.ShowCreateRemoteWithContextDefaultRoot(gPath, gName, item.RemoteName)
-				} else {
-					// Ungrouped remote session: root only, no toggle (mirrors
-					// the local ungrouped case below).
-					h.groupDialog.ShowCreateRemoteWithContext("", "", item.RemoteName)
-				}
+				h.showRemoteSessionGroupDialog(item)
 			} else if item.Type == session.ItemTypeGroup {
 				// On group header: default to subgroup mode
 				h.groupDialog.ShowCreateWithContext(item.Group.Path, item.Group.Name)

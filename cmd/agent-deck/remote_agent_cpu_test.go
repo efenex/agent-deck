@@ -86,11 +86,10 @@ type groupCountJSON struct {
 	Children []groupCountJSON `json:"children"`
 }
 
-// remoteAgentContentHashRegexp is the previous scrub, kept as the oracle the
-// scanner must match byte for byte.
+// The scanner must match remoteAgentContentHashRegexp byte for byte.
 func remoteAgentContentHashRegexp(listJSON, groupJSON string) string {
 	scrub := regexp.MustCompile(`"last_activity_at":\s*"[^"]*",?`).ReplaceAllString(listJSON, "")
-	scrub = regexp.MustCompile(`"activity":\s*"[^"]*",?`).ReplaceAllString(scrub, "")
+	scrub = regexp.MustCompile(`"activity":\s*("[^"]*"|[0-9]+),?`).ReplaceAllString(scrub, "")
 	sum := sha256.Sum256([]byte(scrub + "\x00" + groupJSON))
 	return hex.EncodeToString(sum[:8])
 }
@@ -113,6 +112,7 @@ func TestRemoteAgentContentHash_MatchesRegexpScrub(t *testing.T) {
 		`[{"title":"say \"last_activity_at\":\"z\", ok","last_activity_at":"q"}]`,
 		`[{"id":"a","last_activity_at":"a\"b","x":1}]`,
 		`[{"viewers":[{"name":"n","activity":"2026","x":1},{"activity":"","y":2}]}]`,
+		`[{"windows":[{"activity": 1700000000,"name":"main"},{"activity":2}]}]`,
 		`"activity":"activity":"activity":"1"`,
 		`"last_activity_at":"activity":"x"`,
 		"\"activity\":\v\"x\"",
@@ -146,6 +146,17 @@ func TestRemoteAgentContentHash_MatchesRegexpScrub(t *testing.T) {
 	}
 	if remoteAgentContentHash(b, "{}") == remoteAgentContentHash(c, "{}") {
 		t.Error("a status change did not change the hash")
+	}
+}
+
+func TestRemoteAgentContentHash_WindowActivity(t *testing.T) {
+	a := `[{"id":"a","windows":[{"index":0,"name":"m","current_command":"claude","activity":1}]}]`
+	b := strings.Replace(a, `"activity":1`, `"activity":2`, 1)
+	if remoteAgentContentHash(a, "{}") != remoteAgentContentHash(b, "{}") {
+		t.Fatal("numeric window activity alone changed the hash")
+	}
+	if remoteAgentContentHash(a, "{}") == remoteAgentContentHash(strings.Replace(b, "claude", "go", 1), "{}") {
+		t.Fatal("window command change did not change the hash")
 	}
 }
 
@@ -312,4 +323,32 @@ func TestRemoteAgent_ProbeWaitsForActivityWhenRowsUnchanged(t *testing.T) {
 		t.Fatalf("unrelated writes over %s cost %d probes, want 1-2 (one per activity interval)", activity+300*time.Millisecond, got)
 	}
 	h.closeAndWait()
+}
+
+// A tmux rename does not touch the registry or the state DB stamp.
+func TestRemoteAgentWindowOnlyChange(t *testing.T) {
+	const before = `[{"id":"s1","windows":[{"index":1,"name":"main"},{"index":2,"name":"build","activity":1}]}]`
+	const after = `[{"id":"s1","windows":[{"index":1,"name":"main"},{"index":2,"name":"tests","activity":2}]}]`
+	probes := 0
+	h := startAgent(t, remoteAgentConfig{
+		WatchPath:  filepath.Join(t.TempDir(), "state.db"),
+		WatchEvery: 5 * time.Millisecond, ProbeQuiet: 10 * time.Millisecond, ActivityEvery: 50 * time.Millisecond,
+		Fingerprint: func() (string, error) { return "unchanged", nil },
+		Probe: func() (string, string, error) {
+			probes++
+			switch probes {
+			case 1:
+				return before, "{}", nil
+			case 2:
+				// Terminal output alone must not trigger the first push.
+				return strings.Replace(before, `"activity":1`, `"activity":2`, 1), "{}", nil
+			}
+			return after, "{}", nil
+		},
+	})
+	defer h.closeAndWait()
+	if r := h.next("window rename"); r.Event != "changed" || r.Sessions != after {
+		t.Fatalf("missed window-only change: %+v", r)
+	}
+	h.noneWithin(100*time.Millisecond, "identical window snapshot")
 }

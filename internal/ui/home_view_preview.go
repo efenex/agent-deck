@@ -823,6 +823,14 @@ func (h *Home) renderPreviewPane(width, height int) string {
 		return h.renderRemotePreview(item, width, height)
 	}
 
+	if item.Type == session.ItemTypeRemoteWindow {
+		return renderEmptyStateResponsive(EmptyStateConfig{
+			Icon:     "◇",
+			Title:    fmt.Sprintf("Window %d: %s", item.WindowIndex, item.WindowName),
+			Subtitle: "Display only. Select the parent session to attach.",
+		}, width, height)
+	}
+
 	// Window items: resolve parent session for preview
 	if item.Type == session.ItemTypeWindow {
 		parentInst := h.getInstanceByID(item.WindowSessionID)

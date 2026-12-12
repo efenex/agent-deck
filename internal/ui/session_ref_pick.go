@@ -57,10 +57,8 @@ type sessionRefResultMsg struct {
 	err      error
 }
 
-// sessionRefPassKeys are the normalized keys that keep their normal meaning
-// while picking: movement, folding and the title search. Everything else is
-// ignored so a live pick cannot delete, move, rename or attach by accident.
-var sessionRefPassKeys = map[string]bool{
+// listNavigationKeys keep their normal meaning while picking a reference.
+var listNavigationKeys = map[string]bool{
 	"up": true, "k": true, "ctrl+p": true,
 	"down": true, "j": true, "ctrl+n": true,
 	"ctrl+u": true, "pgup": true, "ctrl+d": true, "pgdown": true,
@@ -117,7 +115,7 @@ func (h *Home) startSessionRefPick() {
 }
 
 // handleSessionRefPickKey runs before the main switch while picking.
-// handled=false means the key keeps its normal meaning (sessionRefPassKeys).
+// handled=false means the key keeps its normal meaning (listNavigationKeys).
 func (h *Home) handleSessionRefPickKey(key string) (handled bool, cmd tea.Cmd) {
 	switch key {
 	case "esc":
@@ -126,7 +124,7 @@ func (h *Home) handleSessionRefPickKey(key string) (handled bool, cmd tea.Cmd) {
 	case "enter", defaultHotkeyBindings[hotkeySessionRef]:
 		return true, h.dropSessionRef()
 	}
-	if sessionRefPassKeys[key] {
+	if listNavigationKeys[key] {
 		// A refusal belongs to the row it was about: moving on clears it so
 		// it never sits under the hint for a different row.
 		if h.sessionRefToastActive() && !h.sessionRef.toastOK {
