@@ -9,9 +9,10 @@ The polling rules themselves (single flight per remote, deadline, exponential ba
 
 ## Remote window metadata
 
-Live `list --json` and `remote sessions --json` rows can include a `windows` array
-in tmux index order. Each entry contains `index`, `name`, `current_command`
-(the active pane's command without arguments) and `activity` (Unix seconds).
+Live `list --json` and `remote sessions --json` rows include a `windows` array
+when the snapshot contains at least two tmux windows. Entries appear in index
+order and contain `index`, `name` and `current_command` (the active pane's
+command without arguments).
 The first entry is the primary window, even on a server with a nonzero base
 index. Older remotes and sessions without a window snapshot omit the field.
 Use the remote name, session ID and window index together to identify a row

@@ -104,7 +104,6 @@ func canonicalEnvelope(t *testing.T, raw []byte) string {
 		t.Fatal(err)
 	}
 	s := equivTimestamp.ReplaceAllString(string(b), "<TS>")
-	s = equivWindowActivity.ReplaceAllString(s, "${1}<TS>")
 	return equivStartedAgo.ReplaceAllString(s, "started Ns ago")
 }
 

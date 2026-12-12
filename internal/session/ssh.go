@@ -1297,6 +1297,11 @@ func parseRemoteSessions(output []byte) ([]RemoteSessionInfo, error) {
 	for i := range sessions {
 		sessions[i].Title = termtext.Clean(sessions[i].Title)
 		sessions[i].Group = termtext.Clean(sessions[i].Group)
+		// Keep remote sessions --json consistent with list --json even
+		// when the remote includes a lone primary window.
+		if len(sessions[i].Windows) < 2 {
+			sessions[i].Windows = nil
+		}
 		for j := range sessions[i].Windows {
 			w := &sessions[i].Windows[j]
 			w.Name = termtext.Clean(w.Name)
@@ -3204,7 +3209,7 @@ type RemoteSessionInfo struct {
 	// nobody. See ViewerList.
 	Viewers *[]tmux.Viewer `json:"viewers,omitempty"`
 
-	// Windows is in tmux index order, primary first. Older remotes omit it.
+	// Windows lists multi-window sessions in tmux index order, primary first.
 	Windows []tmux.WindowInfo `json:"windows,omitempty"`
 
 	// ParentSessionID is the remote session's parent (its conductor), as

@@ -185,10 +185,7 @@ var equivalenceScript = [][]string{
 var (
 	equivTmuxSuffix = regexp.MustCompile(`(agentdeck_[A-Za-z0-9-]+)_[0-9a-f]{8}`)
 	equivStartedAgo = regexp.MustCompile(`started [0-9]+s ago`)
-	// Window activity is Unix time. Independent tmux servers can start
-	// the same window on opposite sides of a second boundary.
-	equivWindowActivity = regexp.MustCompile(`("activity":\s*)[0-9]+`)
-	equivTimestamp      = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})`)
+	equivTimestamp  = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})`)
 )
 
 func scrubEquivalence(s, home, tmuxDir string) string {
@@ -196,7 +193,6 @@ func scrubEquivalence(s, home, tmuxDir string) string {
 	s = strings.ReplaceAll(s, tmuxDir, "<TMUX>")
 	s = equivTmuxSuffix.ReplaceAllString(s, "${1}_<RAND>")
 	s = equivStartedAgo.ReplaceAllString(s, "started Ns ago")
-	s = equivWindowActivity.ReplaceAllString(s, "${1}<TS>")
 	return equivTimestamp.ReplaceAllString(s, "<TS>")
 }
 

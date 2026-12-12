@@ -43,7 +43,7 @@ type WindowInfo struct {
 	ID             string `json:"-"` // Stable local tmux window id (e.g. "@12")
 	Name           string `json:"name"`
 	CurrentCommand string `json:"current_command"` // Active pane's command, without arguments
-	Activity       int64  `json:"activity"`        // Unix seconds
+	Activity       int64  `json:"-"`               // Unix seconds for local status detection only
 	Tool           string `json:"-"`               // Locally detected tool (claude, gemini, etc.) or empty
 }
 

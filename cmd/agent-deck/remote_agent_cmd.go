@@ -142,10 +142,8 @@ const (
 	// of writes collapses into one probe after the last of them, and a
 	// probe can never start again the moment it ends.
 	remoteAgentProbeQuiet = 2 * time.Second
-	// remoteAgentActivityEvery is the least time between two probes for
-	// stamp moves that left the listed rows unchanged (see
-	// remoteAgentConfig.Fingerprint). Such writes come with agent activity,
-	// whose live status only tmux knows, so they are still probed, slower.
+	// remoteAgentActivityEvery sets the live tmux probe interval when the
+	// registry is quiet or writes leave the listed rows unchanged.
 	remoteAgentActivityEvery = 10 * time.Second
 	// remoteAgentPingEvery is how often {"event":"ping"} is pushed.
 	remoteAgentPingEvery = 20 * time.Second
@@ -759,10 +757,12 @@ loop:
 	w.close()
 }
 
-// watchRemoteState is the change feed. A cheap mtime/size poll on state.db
-// notices any write by any process on the remote; the stamp only triggers a
-// probe, and the agent pushes "changed" only when the two listings differ
-// from what it last pushed. Probes are debounced: one runs no sooner than
+// watchRemoteState polls the state.db stamp and also runs a full live probe
+// every ActivityEvery (10s by default), even on an idle remote. This costs a
+// registry read, tmux snapshot and JSON build to catch window changes that
+// never touch the DB. Unchanged listings don't trigger a push.
+//
+// Probes are debounced: one runs no sooner than
 // ProbeQuiet after the previous one ended, so a burst of writes costs one
 // probe, and a write landing while a probe runs (which that probe may or
 // may not have seen) is probed again rather than taken as seen. The probe
@@ -1102,16 +1102,17 @@ func remoteAgentArgsAllowed(args []string) bool {
 // remoteAgentContentHash hashes what the TUI would see, ignoring the
 // last_activity_at timestamps that a status refresh rewrites on every listing
 // and a viewer's activity time, which moves with every keystroke in a shared
-// session (a viewer joining or leaving still counts as a change).
+// session (a viewer joining or leaving still counts as a change). Also ignore
+// numeric window activity in listings that still contain it.
 //
 // It runs on every probe, and on a busy host a probe runs every couple of
 // seconds, so the scrub is a linear scan rather than a regexp: two
 // backtracking ReplaceAllString passes over a 146-session listing were a
-// sixth of an idle agent's CPU. remoteAgentScrubStringField removes exactly
-// what `"<key>":\s*"[^"]*",?` matched (TestRemoteAgentContentHash_MatchesRegexpScrub).
+// sixth of an idle agent's CPU. TestRemoteAgentContentHash_MatchesRegexpScrub
+// checks the scanner against the equivalent regexps.
 func remoteAgentContentHash(listJSON, groupJSON string) string {
-	scrub := remoteAgentScrubStringField(listJSON, "last_activity_at")
-	scrub = remoteAgentScrubStringField(scrub, "activity")
+	scrub := remoteAgentScrubTimeField(listJSON, "last_activity_at")
+	scrub = remoteAgentScrubTimeField(scrub, "activity")
 	h := sha256.New()
 	_, _ = io.WriteString(h, scrub)
 	_, _ = io.WriteString(h, "\x00")
@@ -1120,12 +1121,9 @@ func remoteAgentContentHash(listJSON, groupJSON string) string {
 	return hex.EncodeToString(h.Sum(sum[:0])[:8])
 }
 
-// remoteAgentScrubStringField drops every `"<key>": "<value>",` (the comma
-// optional, any JSON whitespace after the colon, the value ending at its
-// first quote) from s, leftmost first, the way the regexp
-// `"<key>":\s*"[^"]*",?` replaced with "" did. s comes back as is when the
-// key does not occur.
-func remoteAgentScrubStringField(s, key string) string {
+// remoteAgentScrubTimeField drops string timestamps and, for activity,
+// integer Unix seconds. Include the following comma when present.
+func remoteAgentScrubTimeField(s, key string) string {
 	pat := `"` + key + `":`
 	i := strings.Index(s, pat)
 	if i < 0 {
@@ -1140,19 +1138,23 @@ func remoteAgentScrubStringField(s, key string) string {
 		for k < len(s) && (s[k] == ' ' || s[k] == '\t' || s[k] == '\n' || s[k] == '\f' || s[k] == '\r') {
 			k++
 		}
-		matched := false
+		end := k
 		if k < len(s) && s[k] == '"' {
 			if q := strings.IndexByte(s[k+1:], '"'); q >= 0 {
-				end := k + 1 + q + 1
-				if end < len(s) && s[end] == ',' {
-					end++
-				}
-				b.WriteString(s[from:start])
-				from = end
-				matched = true
+				end = k + 1 + q + 1
+			}
+		} else if key == "activity" {
+			for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+				end++
 			}
 		}
-		if !matched {
+		if end > k {
+			if end < len(s) && s[end] == ',' {
+				end++
+			}
+			b.WriteString(s[from:start])
+			from = end
+		} else {
 			// No match here; the next one can start one byte on.
 			b.WriteString(s[from : start+1])
 			from = start + 1

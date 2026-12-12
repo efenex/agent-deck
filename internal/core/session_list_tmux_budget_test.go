@@ -95,7 +95,7 @@ func TestSessionListLiveTmuxCallsDoNotScaleWithSessions(t *testing.T) {
 		subs := make([]session.Substate, 0, n)
 		for _, row := range out.Sessions {
 			data, err := json.Marshal(row)
-			if err != nil || !strings.Contains(string(data), `"windows":[{"index":0,"name":"main","current_command":"claude","activity":1700000000},{"index":2,"name":"tests","current_command":"go","activity":1700000001}]`) {
+			if err != nil || !strings.Contains(string(data), `"windows":[{"index":0,"name":"main","current_command":"claude"},{"index":2,"name":"tests","current_command":"go"}]`) {
 				t.Fatalf("missing window metadata in live JSON: %s (%v)", data, err)
 			}
 			subs = append(subs, session.Substate(row.Substate))

@@ -28,18 +28,19 @@ func TestRemoteWindowListJSON(t *testing.T) {
 case "$*" in
   *list-windows*)
     printf '%s\n' "$*" >> "$WINDOW_CALLS"
-    printf 'shared|12|1|@3|go|other\nsecond|13|0|@4|sh|second\n';;
+    printf 'shared|12|1|@3|go|other\nshared|14|2|@5|sh|extra\nsecond|13|0|@4|sh|second\n';;
 esac
 `
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(shim), 0700); err != nil {
 		t.Fatal(err)
 	}
 	tmux.SeedWindowCacheForTest(t, map[string][]tmux.WindowInfo{
-		"shared": {{Index: 0, Name: "primary", CurrentCommand: "bash", Activity: 11}},
+		"shared": {{Index: 0, Name: "primary", CurrentCommand: "bash", Activity: 11}, {Index: 1, Name: "extra"}},
+		"solo":   {{Index: 0, Name: "solo"}},
 	})
 	var instances []*session.Instance
 	for _, spec := range []struct{ name, socket string }{
-		{"shared", tmux.DefaultSocketName()}, {"shared", "other"}, {"second", "other"},
+		{"shared", tmux.DefaultSocketName()}, {"shared", "other"}, {"second", "other"}, {"solo", tmux.DefaultSocketName()},
 	} {
 		inst := session.NewInstance(spec.name, dir)
 		ts := inst.GetTmuxSession()
@@ -54,10 +55,16 @@ esac
 	if err := json.Unmarshal(data, &rows); err != nil || len(rows) != len(instances) {
 		t.Fatalf("invalid listing: %v (%d rows)", err, len(rows))
 	}
-	for i, want := range []string{"primary", "other", "second"} {
-		if wins := rows[i].Windows; len(wins) != 1 || wins[0].Name != want || wins[0].CurrentCommand == "" || wins[0].Activity != int64(11+i) {
+	for i, want := range []string{"primary", "other"} {
+		if wins := rows[i].Windows; len(wins) != 2 || wins[0].Name != want || wins[0].CurrentCommand == "" || wins[1].Name != "extra" {
 			t.Fatalf("session %d: unexpected windows %+v", i, wins)
 		}
+	}
+	if rows[2].Windows != nil || rows[3].Windows != nil || strings.Count(string(data), `"windows":`) != 2 {
+		t.Error("single-window sessions should omit windows on both sockets")
+	}
+	if strings.Contains(string(data), `"activity":`) {
+		t.Error("window activity leaked into the listing")
 	}
 	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
 	if err != nil || strings.Count(string(calls), "list-windows -a") != 1 || !strings.Contains(string(calls), "-L other") {

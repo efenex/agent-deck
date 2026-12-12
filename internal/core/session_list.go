@@ -86,7 +86,7 @@ type SessionRow struct {
 	LastActivityAt    string         `json:"last_activity_at,omitempty" doc:"live"`
 	Viewers           *[]tmux.Viewer `json:"viewers,omitempty" doc:"live; absent when tmux could not be asked"`
 
-	Windows []tmux.WindowInfo `json:"windows,omitempty" doc:"live; tmux windows in index order, primary first"`
+	Windows []tmux.WindowInfo `json:"windows,omitempty" doc:"live; two or more tmux windows in index order, primary first"`
 
 	// BackgroundWork is the in-flight background work behind substate
 	// background-work (issue #2473).

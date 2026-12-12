@@ -213,7 +213,7 @@
           }
         },
         "windows": {
-          "description": "live; tmux windows in index order, primary first",
+          "description": "live; two or more tmux windows in index order, primary first",
           "type": "array",
           "items": {
             "$ref": "#/$defs/tmux.WindowInfo"
@@ -324,9 +324,6 @@
     "tmux.WindowInfo": {
       "type": "object",
       "properties": {
-        "activity": {
-          "type": "integer"
-        },
         "current_command": {
           "type": "string"
         },
@@ -338,7 +335,6 @@
         }
       },
       "required": [
-        "activity",
         "current_command",
         "index",
         "name"
